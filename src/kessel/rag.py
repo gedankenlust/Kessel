@@ -68,7 +68,7 @@ def chat(
     ]
 
     if include_history:
-        for msg in get_messages(session_id):
+        for msg in get_messages(session_id, limit=10):
             messages.append({"role": msg["role"], "content": msg["content"]})
 
     messages.append({"role": "user", "content": prompt})

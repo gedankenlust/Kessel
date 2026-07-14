@@ -47,16 +47,17 @@ def add_message(role: str, content: str, session_id: str = "default") -> None:
         conn.commit()
 
 
-def get_messages(session_id: str = "default") -> list[dict[str, str]]:
-    """Liest alle Nachrichten einer Session chronologisch."""
+def get_messages(session_id: str = "default", limit: int | None = None) -> list[dict[str, str]]:
+    """Liest Nachrichten einer Session chronologisch, optional begrenzt."""
     with sqlite3.connect(_get_db_path()) as conn:
         _init_connection(conn)
         conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT role, content, created_at FROM messages "
-            "WHERE session_id = ? ORDER BY created_at ASC",
-            (session_id,),
-        ).fetchall()
+        sql = "SELECT role, content, created_at FROM messages WHERE session_id = ? ORDER BY id ASC"
+        params: tuple[str, int] | tuple[str] = (session_id,)
+        if limit:
+            sql += " LIMIT ?"
+            params = (session_id, limit)
+        rows = conn.execute(sql, params).fetchall()
         return [dict(row) for row in rows]
 
 
