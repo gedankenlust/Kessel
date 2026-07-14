@@ -53,7 +53,7 @@ from kessel.embeddings import EmbeddingClient, EmbeddingError
 from kessel.health import check_ollama_health
 from kessel.i18n import current_language, set_language, t
 from kessel.ingest import (
-    ingest_directory,
+    EXTRACTORS,
     ingest_file,
     ingest_text,
     ingest_url,
@@ -548,12 +548,27 @@ class Worker(QThread):
 
         if self.task == "ingest":
             path: Path = self.kwargs["path"]
-            chunks = ingest_file(path) if path.is_file() else ingest_directory(path)
-            if not chunks:
-                return 0
-            embeddings = self._embedder.embed_batch([c.content for c in chunks])
-            buckets = assign_buckets(chunks, embeddings, store=self._store, embedder=self._embedder)
-            return len(self._store.add(chunks, embeddings, buckets=buckets))
+            files = [path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file())
+            all_chunks: list[Any] = []
+            skipped = 0
+            errors: list[str] = []
+            for index, file_path in enumerate(files, start=1):
+                if not any(ex.can_handle(file_path) for ex in EXTRACTORS):
+                    skipped += 1
+                    continue
+                self.progress.emit(f"({index}/{len(files)}) {file_path.name}")
+                try:
+                    all_chunks.extend(ingest_file(file_path))
+                except Exception as exc:
+                    errors.append(f"{file_path.name}: {exc}")
+            if not all_chunks:
+                return 0, skipped, errors
+            embeddings = self._embedder.embed_batch([c.content for c in all_chunks])
+            buckets = assign_buckets(
+                all_chunks, embeddings, store=self._store, embedder=self._embedder
+            )
+            count = len(self._store.add(all_chunks, embeddings, buckets=buckets))
+            return count, skipped, errors
 
         if self.task == "ingest_url":
             url: str = self.kwargs["url"]
@@ -1778,6 +1793,8 @@ class KesselWindow(QMainWindow):
             self._streaming_text += token
             self._streaming_label.setText(self._markdown_to_html(self._streaming_text))
             QTimer.singleShot(0, self._scroll_chat_to_bottom)
+        elif task == "ingest":
+            self._add_status.setText(token)
 
     def _start_streaming_answer(self) -> QLabel:
         """Insert an empty assistant bubble and return its text label."""
@@ -1832,8 +1849,16 @@ class KesselWindow(QMainWindow):
 
     def _handle_result(self, task: str, result: Any) -> None:
         if task == "add" or task == "ingest" or task == "ingest_url":
-            self._add_status.setText(t("toast.saved", count=result))
-            self._show_toast(t("toast.saved", count=result), kind="success")
+            if task == "ingest":
+                count, skipped, errors = result
+                summary = t(
+                    "toast.ingest_summary", count=count, skipped=skipped, errors=len(errors)
+                )
+                self._add_status.setText(summary)
+                self._show_toast(summary, kind="success")
+            else:
+                self._add_status.setText(t("toast.saved", count=result))
+                self._show_toast(t("toast.saved", count=result), kind="success")
             self._refresh_stats()
         elif task == "search":
             self._search_result_data = result
