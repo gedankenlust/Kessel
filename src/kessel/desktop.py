@@ -44,7 +44,7 @@ from PySide6.QtWidgets import (
 
 from kessel.buckets import assign_buckets, list_buckets, refine_all_bucket_names
 from kessel.chat_history import clear_history, get_messages
-from kessel.config import get_settings
+from kessel.config import get_settings, reset_settings
 from kessel.embeddings import EmbeddingClient, EmbeddingError
 from kessel.i18n import current_language, set_language, t
 from kessel.ingest import (
@@ -755,6 +755,7 @@ class SettingsDialog(QDialog):
                 os.environ[key] = value
 
             set_language(updates["KESSEL_LANGUAGE"])
+            reset_settings()
             self.accept()
         except Exception as exc:
             QMessageBox.critical(self, t("dialog.error"), f"Could not save settings: {exc}")
@@ -898,6 +899,35 @@ class KesselWindow(QMainWindow):
             shortcut.activated.connect(lambda p=page: self._select_page(p))
         QShortcut(QKeySequence("Ctrl+O"), self).activated.connect(self._on_ingest_file)
         QShortcut(QKeySequence("Ctrl+Shift+O"), self).activated.connect(self._focus_url_input)
+
+    def _retranslate_ui(self) -> None:
+        """Refresh visible UI texts after a language switch without restart."""
+        self.setWindowTitle(t("app.title"))
+        self._select_page(self._last_page)
+
+        for btn in self._nav_buttons:
+            page_key = btn.property("page_key")
+            label = btn.findChild(QLabel, "navLabel")
+            if label is not None and page_key in {
+                "add",
+                "search",
+                "topics",
+                "library",
+                "chat",
+            }:
+                label.setText(t(f"nav.{page_key}"))
+
+        self._add_text.setPlaceholderText(t("add.placeholder"))
+        self._url_input.setPlaceholderText(t("url.placeholder"))
+        self._file_btn.setText(t("file.choose"))
+        self._search_input.setPlaceholderText(t("search.placeholder"))
+        self._search_btn.setText(t("search.button"))
+        self._topic_filter.setPlaceholderText(t("topics.placeholder"))
+        self._refine_btn.setText(t("topics.refine"))
+        self._library_refresh_btn.setText(t("library.refresh"))
+        self._chat_input.setPlaceholderText(t("chat.placeholder"))
+        self._send_btn.setText(t("chat.send"))
+        self._theme_label.setText(t("nav.dark_mode") if self._dark_mode else t("nav.light_mode"))
 
     def _focus_url_input(self) -> None:
         self._select_page("add")
@@ -1635,10 +1665,13 @@ class KesselWindow(QMainWindow):
         event.acceptProposedAction()
 
     def _open_settings(self) -> None:
+        lang_before = current_language()
         dialog = SettingsDialog(self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._show_toast(t("toast.settings_saved"), kind="success")
-            self._show_toast(t("settings.restart_required"), kind="info", duration_ms=5000)
+            if current_language() != lang_before:
+                self._retranslate_ui()
+                self._show_toast(t("settings.restart_required"), kind="info", duration_ms=4000)
             if dialog.data_was_cleared():
                 self._refresh_stats()
                 self._load_chat_history()
