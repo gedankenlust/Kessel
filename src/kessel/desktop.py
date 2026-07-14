@@ -1,4 +1,4 @@
-"""PySide6-Desktop-Oberfläche für Kessel — Studio-Dark-Edition."""
+"""PySide6-Desktop-Oberfläche für Kessel — Skill-gestütztes Redesign."""
 
 from __future__ import annotations
 
@@ -45,720 +45,390 @@ from kessel.rag import ChatError, chat
 from kessel.search import search
 from kessel.store import DocumentStore
 
-# Studio Dark · Linear/Vercel-inspiriert
-# Hintergrund fast schwarz, violette Akzente, deutliche Hierarchie durch Ebenen.
-DARK_STYLESHEET = """
-/* Kessel · Studio Dark */
+# Design-System-Farben (Skill: knowledge management productivity local ai tool)
+# Dark-Mode-Adaptation der empfohlenen Teal/Orange-Palette.
+_DARK = {
+    "bg": "#090c0c",
+    "surface": "#0f1414",
+    "surfaceElevated": "#141b1b",
+    "surfaceHover": "#1a2322",
+    "primary": "#14b8a6",
+    "primaryHover": "#2dd4bf",
+    "secondary": "#0d9488",
+    "accent": "#f97316",
+    "accentHover": "#fb923c",
+    "text": "#f0fdfa",
+    "textMuted": "#99b3b0",
+    "textSubtle": "#6b8582",
+    "border": "#1c2625",
+    "borderFocus": "#14b8a6",
+    "error": "#ef4444",
+    "success": "#22c55e",
+    "shadow": "rgba(0, 0, 0, 0.45)",
+}
 
-* {
+_LIGHT = {
+    "bg": "#f7faf9",
+    "surface": "#ffffff",
+    "surfaceElevated": "#f0fdfa",
+    "surfaceHover": "#e8f1f0",
+    "primary": "#0d9488",
+    "primaryHover": "#0f766e",
+    "secondary": "#14b8a6",
+    "accent": "#ea580c",
+    "accentHover": "#c2410c",
+    "text": "#134e4a",
+    "textMuted": "#3d6b66",
+    "textSubtle": "#6b8582",
+    "border": "#d1e7e4",
+    "borderFocus": "#0d9488",
+    "error": "#dc2626",
+    "success": "#16a34a",
+    "shadow": "rgba(13, 148, 136, 0.08)",
+}
+
+
+def _stylesheet(dark: bool) -> str:
+    c = _DARK if dark else _LIGHT
+    return f"""
+/* Kessel · Skill-guided Design System (Micro-interactions, Dark/Light) */
+
+* {{
     outline: none;
-}
+}}
 
-QMainWindow {
-    background-color: #09090b;
-}
+QMainWindow {{
+    background-color: {c["bg"]};
+}}
 
-QWidget {
+QWidget {{
     background-color: transparent;
-    color: #fafafa;
-}
+    color: {c["text"]};
+}}
 
-KesselWindow #mainContent {
-    background-color: #09090b;
-}
+KesselWindow #mainContent {{
+    background-color: {c["bg"]};
+}}
 
-KesselWindow #dropOverlay {
-    background-color: rgba(139, 92, 246, 0.12);
-    border: 2px dashed #8b5cf6;
+KesselWindow #dropOverlay {{
+    background-color: {c["primary"]}15;
+    border: 2px dashed {c["primary"]};
     border-radius: 16px;
-}
+}}
 
-KesselWindow #dropOverlay QLabel {
-    color: #c4b5fd;
+KesselWindow #dropOverlay QLabel {{
+    color: {c["primary"]};
     font-size: 18px;
     font-weight: 700;
-}
+}}
 
 /* Sidebar */
-KesselWindow #sidebarFrame {
-    background-color: #0f0f12;
-    border-right: 1px solid #18181b;
-}
+KesselWindow #sidebarFrame {{
+    background-color: {c["surface"]};
+    border-right: 1px solid {c["border"]};
+}}
 
-KesselWindow #sidebarTitle {
-    color: #fafafa;
+KesselWindow #sidebarTitle {{
+    color: {c["text"]};
     font-size: 22px;
     font-weight: 800;
-    letter-spacing: -0.8px;
-}
+    letter-spacing: -0.6px;
+}}
 
-KesselWindow #sidebarSubtitle {
-    color: #71717a;
-    font-size: 11px;
-    font-weight: 600;
+KesselWindow #sidebarSubtitle {{
+    color: {c["textSubtle"]};
+    font-size: 10px;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.8px;
-}
+    letter-spacing: 1px;
+}}
 
-QPushButton#navButton {
+QPushButton#navButton {{
     background-color: transparent;
-    color: #a1a1aa;
+    color: {c["textMuted"]};
     border: none;
     border-radius: 10px;
-    padding: 12px 16px;
+    padding: 11px 16px;
     font-weight: 600;
     font-size: 14px;
     text-align: left;
-}
+}}
 
-QPushButton#navButton:hover {
-    background-color: #18181b;
-    color: #fafafa;
-}
+QPushButton#navButton:hover {{
+    background-color: {c["surfaceHover"]};
+    color: {c["text"]};
+}}
 
-QPushButton#navButton:checked {
-    background-color: rgba(139, 92, 246, 0.12);
-    color: #c4b5fd;
-}
+QPushButton#navButton:checked {{
+    background-color: {c["primary"]}15;
+    color: {c["primary"]};
+}}
 
-QPushButton#navButton:checked:hover {
-    background-color: rgba(139, 92, 246, 0.18);
-}
+QPushButton#navButton:checked:hover {{
+    background-color: {c["primary"]}22;
+}}
 
 /* Header */
-KesselWindow #headerFrame {
-    background-color: #09090b;
-    border-bottom: 1px solid #18181b;
-}
+KesselWindow #headerFrame {{
+    background-color: {c["bg"]};
+    border-bottom: 1px solid {c["border"]};
+}}
 
-KesselWindow #headerPageTitle {
-    color: #fafafa;
-    font-size: 22px;
+KesselWindow #headerPageTitle {{
+    color: {c["text"]};
+    font-size: 24px;
     font-weight: 700;
-    letter-spacing: -0.4px;
-}
+    letter-spacing: -0.5px;
+}}
 
-KesselWindow #headerPageSubtitle {
-    color: #71717a;
+KesselWindow #headerPageSubtitle {{
+    color: {c["textSubtle"]};
     font-size: 13px;
-}
+}}
 
 /* Cards */
-QFrame#card {
-    background-color: #15151a;
-    border: 1px solid #1f1f23;
-    border-radius: 16px;
-}
-
-QFrame#cardElevated {
-    background-color: #15151a;
-    border: 1px solid #27272a;
-    border-radius: 16px;
-}
-
-QFrame#searchResultCard {
-    background-color: #15151a;
-    border: 1px solid #1f1f23;
+QFrame#card {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["border"]};
     border-radius: 14px;
-    padding: 20px;
-}
+}}
 
-QFrame#searchResultCard:hover {
-    border-color: #27272a;
-    background-color: #18181b;
-}
-
-QFrame#bucketCard {
-    background-color: #15151a;
-    border: 1px solid #1f1f23;
+QFrame#cardElevated {{
+    background-color: {c["surfaceElevated"]};
+    border: 1px solid {c["border"]};
     border-radius: 14px;
-    padding: 18px;
-}
+}}
 
-QFrame#bucketCard:hover {
-    border-color: #27272a;
-    background-color: #18181b;
-}
+QFrame#searchResultCard {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["border"]};
+    border-radius: 12px;
+}}
 
-QFrame#badge {
-    background-color: rgba(139, 92, 246, 0.12);
-    color: #c4b5fd;
+QFrame#searchResultCard:hover {{
+    border-color: {c["primary"]}40;
+    background-color: {c["surfaceHover"]};
+}}
+
+QFrame#bucketCard {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["border"]};
+    border-radius: 12px;
+}}
+
+QFrame#bucketCard:hover {{
+    border-color: {c["primary"]}40;
+    background-color: {c["surfaceHover"]};
+}}
+
+QFrame#metricCard {{
+    background-color: {c["surfaceElevated"]};
+    border: 1px solid {c["border"]};
+    border-radius: 12px;
+}}
+
+QFrame#badge {{
+    background-color: {c["primary"]}15;
+    color: {c["primary"]};
     border-radius: 6px;
-    padding: 3px 8px;
-    font-size: 11px;
-    font-weight: 700;
-}
+    padding: 2px 8px;
+}}
 
-QFrame#badgeSecondary {
-    background-color: #27272a;
-    color: #a1a1aa;
+QFrame#badgeSecondary {{
+    background-color: {c["surfaceHover"]};
+    color: {c["textMuted"]};
     border-radius: 6px;
-    padding: 3px 8px;
-    font-size: 11px;
-    font-weight: 600;
-}
+    padding: 2px 8px;
+}}
 
-QFrame#toast {
-    background-color: #27272a;
-    border: 1px solid #3f3f46;
+QFrame#badgeAccent {{
+    background-color: {c["accent"]}15;
+    color: {c["accent"]};
+    border-radius: 6px;
+    padding: 2px 8px;
+}}
+
+QFrame#toast {{
+    background-color: {c["surfaceElevated"]};
+    border: 1px solid {c["border"]};
     border-radius: 10px;
-    padding: 12px 16px;
-}
+}}
 
-QFrame#toastSuccess {
-    background-color: rgba(34, 197, 94, 0.12);
-    border: 1px solid rgba(34, 197, 94, 0.25);
+QFrame#toastSuccess {{
+    background-color: {c["success"]}12;
+    border: 1px solid {c["success"]}30;
     border-radius: 10px;
-    padding: 12px 16px;
-}
+}}
 
-QFrame#toastError {
-    background-color: rgba(239, 68, 68, 0.12);
-    border: 1px solid rgba(239, 68, 68, 0.25);
+QFrame#toastError {{
+    background-color: {c["error"]}12;
+    border: 1px solid {c["error"]}30;
     border-radius: 10px;
-    padding: 12px 16px;
-}
+}}
 
-QLabel#toastText {
-    color: #fafafa;
+QLabel#toastText {{
+    color: {c["text"]};
     font-size: 13px;
     font-weight: 600;
-}
+}}
 
-QLabel#toastTextSuccess {
-    color: #86efac;
+QLabel#toastTextSuccess {{
+    color: {c["success"]};
     font-size: 13px;
     font-weight: 600;
-}
+}}
 
-QLabel#toastTextError {
-    color: #fca5a5;
+QLabel#toastTextError {{
+    color: {c["error"]};
     font-size: 13px;
     font-weight: 600;
-}
+}}
 
 /* Buttons */
-QPushButton {
-    background-color: #8b5cf6;
+QPushButton {{
+    background-color: {c["accent"]};
     color: #ffffff;
     border: none;
     border-radius: 10px;
     padding: 10px 18px;
     font-weight: 600;
     font-size: 13px;
-}
+}}
 
-QPushButton:hover {
-    background-color: #7c3aed;
-}
+QPushButton:hover {{
+    background-color: {c["accentHover"]};
+}}
 
-QPushButton:pressed {
-    background-color: #6d28d9;
-}
+QPushButton:pressed {{
+    background-color: {c["accent"]};
+}}
 
-QPushButton:disabled {
-    background-color: #27272a;
-    color: #52525b;
-}
+QPushButton:disabled {{
+    background-color: {c["surfaceHover"]};
+    color: {c["textSubtle"]};
+}}
 
-QPushButton#secondary {
-    background-color: #18181b;
-    color: #d4d4d8;
-    border: 1px solid #27272a;
-}
-
-QPushButton#secondary:hover {
-    background-color: #1f1f23;
-    border-color: #3f3f46;
-    color: #fafafa;
-}
-
-QPushButton#ghost {
+QPushButton#secondary {{
     background-color: transparent;
-    color: #a1a1aa;
+    color: {c["primary"]};
+    border: 1.5px solid {c["primary"]}40;
+}}
+
+QPushButton#secondary:hover {{
+    background-color: {c["primary"]}10;
+    border-color: {c["primary"]};
+    color: {c["primary"]};
+}}
+
+QPushButton#ghost {{
+    background-color: transparent;
+    color: {c["textMuted"]};
     border: none;
     padding: 8px 12px;
-}
+}}
 
-QPushButton#ghost:hover {
-    background-color: #18181b;
-    color: #fafafa;
-}
+QPushButton#ghost:hover {{
+    background-color: {c["surfaceHover"]};
+    color: {c["text"]};
+}}
 
-QPushButton#expandToggle {
+QPushButton#expandToggle {{
     background-color: transparent;
-    color: #8b5cf6;
+    color: {c["primary"]};
     border: none;
     padding: 0px;
     font-size: 12px;
     font-weight: 600;
     text-align: left;
-}
+}}
 
-QPushButton#expandToggle:hover {
-    color: #c4b5fd;
-}
-
-/* Inputs */
-QLineEdit, QTextEdit {
-    background-color: #0f0f12;
-    border: 1px solid #27272a;
-    border-radius: 10px;
-    padding: 12px 14px;
-    color: #fafafa;
-    font-size: 14px;
-}
-
-QLineEdit:focus, QTextEdit:focus {
-    border: 1px solid #8b5cf6;
-}
-
-QLineEdit::placeholder, QTextEdit::placeholder {
-    color: #52525b;
-}
-
-QTextEdit {
-    line-height: 1.6;
-}
-
-QComboBox {
-    background-color: #0f0f12;
-    border: 1px solid #27272a;
-    border-radius: 10px;
-    padding: 10px 14px;
-    min-width: 120px;
-    color: #fafafa;
-}
-
-QComboBox:focus { border: 1px solid #8b5cf6; }
-QComboBox::drop-down { border: none; width: 24px; }
-QComboBox QAbstractItemView {
-    background-color: #15151a;
-    border: 1px solid #27272a;
-    border-radius: 10px;
-    color: #fafafa;
-    selection-background-color: rgba(139, 92, 246, 0.2);
-}
-
-QSpinBox {
-    background-color: #0f0f12;
-    border: 1px solid #27272a;
-    border-radius: 10px;
-    padding: 10px 14px;
-    color: #fafafa;
-}
-
-/* Lists */
-QListWidget {
-    background-color: #15151a;
-    border: 1px solid #1f1f23;
-    border-radius: 14px;
-    padding: 10px;
-}
-
-QListWidget::item {
-    padding: 16px;
-    border-radius: 10px;
-    color: #d4d4d8;
-    font-weight: 500;
-}
-
-QListWidget::item:hover {
-    background-color: #1f1f23;
-}
-
-QListWidget::item:selected {
-    background-color: rgba(139, 92, 246, 0.15);
-    color: #c4b5fd;
-}
-
-/* Labels */
-QLabel { color: #d4d4d8; }
-QLabel#sectionLabel { color: #a1a1aa; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; }
-QLabel#hintLabel { color: #71717a; font-size: 13px; line-height: 1.4; }
-QLabel#statusLabel { color: #c4b5fd; font-size: 13px; font-weight: 600; }
-QLabel#emptyLabel { color: #52525b; font-size: 15px; font-weight: 500; }
-QLabel#emptyTitle { color: #fafafa; font-size: 18px; font-weight: 700; }
-QLabel#emptySubtitle { color: #71717a; font-size: 13px; }
-QLabel#sourceLabel { color: #71717a; font-size: 11px; }
-QLabel#metricValue { color: #fafafa; font-size: 28px; font-weight: 800; }
-QLabel#metricLabel { color: #71717a; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
-QLabel#resultTitle { color: #fafafa; font-size: 14px; font-weight: 700; }
-QLabel#resultPreview { color: #a1a1aa; font-size: 13px; line-height: 1.45; }
-QLabel#bucketName { color: #fafafa; font-size: 15px; font-weight: 700; }
-QLabel#bucketCount { color: #a1a1aa; font-size: 13px; }
-QLabel#typingIndicator { color: #71717a; font-style: italic; font-size: 14px; }
-
-QDialog { background-color: #09090b; }
-
-QScrollBar:vertical { background: #18181b; width: 8px; border-radius: 4px; }
-QScrollBar::handle:vertical { background: #27272a; border-radius: 4px; min-height: 32px; }
-QScrollBar::handle:vertical:hover { background: #3f3f46; }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
-
-QScrollBar:horizontal { background: #18181b; height: 8px; border-radius: 4px; }
-QScrollBar::handle:horizontal { background: #27272a; border-radius: 4px; min-width: 32px; }
-QScrollBar::handle:horizontal:hover { background: #3f3f46; }
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; }
-
-QScrollArea { border: none; }
-"""
-
-LIGHT_STYLESHEET = """
-/* Kessel · Studio Light */
-
-* {
-    outline: none;
-}
-
-QMainWindow {
-    background-color: #ffffff;
-}
-
-QWidget {
-    background-color: transparent;
-    color: #18181b;
-}
-
-KesselWindow #mainContent {
-    background-color: #ffffff;
-}
-
-KesselWindow #dropOverlay {
-    background-color: rgba(139, 92, 246, 0.08);
-    border: 2px dashed #8b5cf6;
-    border-radius: 16px;
-}
-
-KesselWindow #dropOverlay QLabel {
-    color: #7c3aed;
-    font-size: 18px;
-    font-weight: 700;
-}
-
-/* Sidebar */
-KesselWindow #sidebarFrame {
-    background-color: #fafafa;
-    border-right: 1px solid #e4e4e7;
-}
-
-KesselWindow #sidebarTitle {
-    color: #18181b;
-    font-size: 22px;
-    font-weight: 800;
-    letter-spacing: -0.8px;
-}
-
-KesselWindow #sidebarSubtitle {
-    color: #71717a;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-}
-
-QPushButton#navButton {
-    background-color: transparent;
-    color: #52525b;
-    border: none;
-    border-radius: 10px;
-    padding: 12px 16px;
-    font-weight: 600;
-    font-size: 14px;
-    text-align: left;
-}
-
-QPushButton#navButton:hover {
-    background-color: #f4f4f5;
-    color: #18181b;
-}
-
-QPushButton#navButton:checked {
-    background-color: rgba(139, 92, 246, 0.10);
-    color: #7c3aed;
-}
-
-QPushButton#navButton:checked:hover {
-    background-color: rgba(139, 92, 246, 0.16);
-}
-
-/* Header */
-KesselWindow #headerFrame {
-    background-color: #ffffff;
-    border-bottom: 1px solid #e4e4e7;
-}
-
-KesselWindow #headerPageTitle {
-    color: #18181b;
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: -0.4px;
-}
-
-KesselWindow #headerPageSubtitle {
-    color: #71717a;
-    font-size: 13px;
-}
-
-/* Cards */
-QFrame#card {
-    background-color: #ffffff;
-    border: 1px solid #e4e4e7;
-    border-radius: 16px;
-}
-
-QFrame#cardElevated {
-    background-color: #ffffff;
-    border: 1px solid #d4d4d8;
-    border-radius: 16px;
-}
-
-QFrame#searchResultCard {
-    background-color: #ffffff;
-    border: 1px solid #e4e4e7;
-    border-radius: 14px;
-    padding: 20px;
-}
-
-QFrame#searchResultCard:hover {
-    border-color: #d4d4d8;
-    background-color: #fafafa;
-}
-
-QFrame#bucketCard {
-    background-color: #ffffff;
-    border: 1px solid #e4e4e7;
-    border-radius: 14px;
-    padding: 18px;
-}
-
-QFrame#bucketCard:hover {
-    border-color: #d4d4d8;
-    background-color: #fafafa;
-}
-
-QFrame#badge {
-    background-color: rgba(139, 92, 246, 0.10);
-    color: #7c3aed;
-    border-radius: 6px;
-    padding: 3px 8px;
-    font-size: 11px;
-    font-weight: 700;
-}
-
-QFrame#badgeSecondary {
-    background-color: #f4f4f5;
-    color: #71717a;
-    border-radius: 6px;
-    padding: 3px 8px;
-    font-size: 11px;
-    font-weight: 600;
-}
-
-QFrame#toast {
-    background-color: #ffffff;
-    border: 1px solid #e4e4e7;
-    border-radius: 10px;
-    padding: 12px 16px;
-}
-
-QFrame#toastSuccess {
-    background-color: rgba(34, 197, 94, 0.10);
-    border: 1px solid rgba(34, 197, 94, 0.20);
-    border-radius: 10px;
-    padding: 12px 16px;
-}
-
-QFrame#toastError {
-    background-color: rgba(239, 68, 68, 0.10);
-    border: 1px solid rgba(239, 68, 68, 0.20);
-    border-radius: 10px;
-    padding: 12px 16px;
-}
-
-QLabel#toastText {
-    color: #18181b;
-    font-size: 13px;
-    font-weight: 600;
-}
-
-QLabel#toastTextSuccess {
-    color: #16a34a;
-    font-size: 13px;
-    font-weight: 600;
-}
-
-QLabel#toastTextError {
-    color: #dc2626;
-    font-size: 13px;
-    font-weight: 600;
-}
-
-/* Buttons */
-QPushButton {
-    background-color: #8b5cf6;
-    color: #ffffff;
-    border: none;
-    border-radius: 10px;
-    padding: 10px 18px;
-    font-weight: 600;
-    font-size: 13px;
-}
-
-QPushButton:hover {
-    background-color: #7c3aed;
-}
-
-QPushButton:pressed {
-    background-color: #6d28d9;
-}
-
-QPushButton:disabled {
-    background-color: #f4f4f5;
-    color: #a1a1aa;
-}
-
-QPushButton#secondary {
-    background-color: #ffffff;
-    color: #3f3f46;
-    border: 1px solid #e4e4e7;
-}
-
-QPushButton#secondary:hover {
-    background-color: #f4f4f5;
-    border-color: #d4d4d8;
-    color: #18181b;
-}
-
-QPushButton#ghost {
-    background-color: transparent;
-    color: #71717a;
-    border: none;
-    padding: 8px 12px;
-}
-
-QPushButton#ghost:hover {
-    background-color: #f4f4f5;
-    color: #18181b;
-}
-
-QPushButton#expandToggle {
-    background-color: transparent;
-    color: #7c3aed;
-    border: none;
-    padding: 0px;
-    font-size: 12px;
-    font-weight: 600;
-    text-align: left;
-}
-
-QPushButton#expandToggle:hover {
-    color: #6d28d9;
-}
+QPushButton#expandToggle:hover {{
+    color: {c["primaryHover"]};
+}}
 
 /* Inputs */
-QLineEdit, QTextEdit {
-    background-color: #ffffff;
-    border: 1px solid #d4d4d8;
+QLineEdit, QTextEdit {{
+    background-color: {c["surfaceElevated"]};
+    border: 1px solid {c["border"]};
     border-radius: 10px;
     padding: 12px 14px;
-    color: #18181b;
+    color: {c["text"]};
     font-size: 14px;
-}
+}}
 
-QLineEdit:focus, QTextEdit:focus {
-    border: 1px solid #8b5cf6;
-}
+QLineEdit:focus, QTextEdit:focus {{
+    border: 1.5px solid {c["borderFocus"]};
+}}
 
-QLineEdit::placeholder, QTextEdit::placeholder {
-    color: #a1a1aa;
-}
+QLineEdit::placeholder, QTextEdit::placeholder {{
+    color: {c["textSubtle"]};
+}}
 
-QTextEdit {
+QTextEdit {{
     line-height: 1.6;
-}
+}}
 
-QComboBox {
-    background-color: #ffffff;
-    border: 1px solid #d4d4d8;
+QSpinBox {{
+    background-color: {c["surfaceElevated"]};
+    border: 1px solid {c["border"]};
     border-radius: 10px;
     padding: 10px 14px;
-    min-width: 120px;
-    color: #18181b;
-}
-
-QComboBox:focus { border: 1px solid #8b5cf6; }
-QComboBox::drop-down { border: none; width: 24px; }
-QComboBox QAbstractItemView {
-    background-color: #ffffff;
-    border: 1px solid #d4d4d8;
-    border-radius: 10px;
-    color: #18181b;
-    selection-background-color: rgba(139, 92, 246, 0.15);
-}
-
-QSpinBox {
-    background-color: #ffffff;
-    border: 1px solid #d4d4d8;
-    border-radius: 10px;
-    padding: 10px 14px;
-    color: #18181b;
-}
+    color: {c["text"]};
+}}
 
 /* Lists */
-QListWidget {
-    background-color: #ffffff;
-    border: 1px solid #e4e4e7;
-    border-radius: 14px;
-    padding: 10px;
-}
+QListWidget {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["border"]};
+    border-radius: 12px;
+    padding: 8px;
+}}
 
-QListWidget::item {
-    padding: 16px;
-    border-radius: 10px;
-    color: #3f3f46;
+QListWidget::item {{
+    padding: 14px;
+    border-radius: 8px;
+    color: {c["textMuted"]};
     font-weight: 500;
-}
+}}
 
-QListWidget::item:hover {
-    background-color: #f4f4f5;
-}
+QListWidget::item:hover {{
+    background-color: {c["surfaceHover"]};
+}}
 
-QListWidget::item:selected {
-    background-color: rgba(139, 92, 246, 0.12);
-    color: #7c3aed;
-}
+QListWidget::item:selected {{
+    background-color: {c["primary"]}12;
+    color: {c["primary"]};
+}}
 
 /* Labels */
-QLabel { color: #3f3f46; }
-QLabel#sectionLabel { color: #71717a; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; }
-QLabel#hintLabel { color: #71717a; font-size: 13px; line-height: 1.4; }
-QLabel#statusLabel { color: #7c3aed; font-size: 13px; font-weight: 600; }
-QLabel#emptyLabel { color: #a1a1aa; font-size: 15px; font-weight: 500; }
-QLabel#emptyTitle { color: #18181b; font-size: 18px; font-weight: 700; }
-QLabel#emptySubtitle { color: #71717a; font-size: 13px; }
-QLabel#sourceLabel { color: #71717a; font-size: 11px; }
-QLabel#metricValue { color: #18181b; font-size: 28px; font-weight: 800; }
-QLabel#metricLabel { color: #71717a; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
-QLabel#resultTitle { color: #18181b; font-size: 14px; font-weight: 700; }
-QLabel#resultPreview { color: #52525b; font-size: 13px; line-height: 1.45; }
-QLabel#bucketName { color: #18181b; font-size: 15px; font-weight: 700; }
-QLabel#bucketCount { color: #71717a; font-size: 13px; }
-QLabel#typingIndicator { color: #71717a; font-style: italic; font-size: 14px; }
+QLabel {{ color: {c["textMuted"]}; }}
+QLabel#sectionLabel {{ color: {c["textSubtle"]}; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.9px; }}
+QLabel#hintLabel {{ color: {c["textSubtle"]}; font-size: 13px; line-height: 1.45; }}
+QLabel#statusLabel {{ color: {c["primary"]}; font-size: 13px; font-weight: 600; }}
+QLabel#emptyLabel {{ color: {c["textSubtle"]}; font-size: 15px; font-weight: 500; }}
+QLabel#emptyTitle {{ color: {c["text"]}; font-size: 18px; font-weight: 700; }}
+QLabel#emptySubtitle {{ color: {c["textMuted"]}; font-size: 13px; }}
+QLabel#metricValue {{ color: {c["text"]}; font-size: 32px; font-weight: 800; letter-spacing: -1px; }}
+QLabel#metricLabel {{ color: {c["textSubtle"]}; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }}
+QLabel#resultTitle {{ color: {c["text"]}; font-size: 14px; font-weight: 700; }}
+QLabel#resultPreview {{ color: {c["textMuted"]}; font-size: 13px; line-height: 1.5; }}
+QLabel#bucketName {{ color: {c["text"]}; font-size: 15px; font-weight: 700; }}
+QLabel#bucketCount {{ color: {c["textMuted"]}; font-size: 13px; }}
+QLabel#typingIndicator {{ color: {c["textSubtle"]}; font-style: italic; font-size: 14px; }}
 
-QDialog { background-color: #ffffff; }
+QDialog {{ background-color: {c["bg"]}; }}
 
-QScrollBar:vertical { background: #f4f4f5; width: 8px; border-radius: 4px; }
-QScrollBar::handle:vertical { background: #d4d4d8; border-radius: 4px; min-height: 32px; }
-QScrollBar::handle:vertical:hover { background: #a1a1aa; }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+QScrollBar:vertical {{ background: {c["surface"]}; width: 8px; border-radius: 4px; }}
+QScrollBar::handle:vertical {{ background: {c["border"]}; border-radius: 4px; min-height: 32px; }}
+QScrollBar::handle:vertical:hover {{ background: {c["textSubtle"]}; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; }}
 
-QScrollBar:horizontal { background: #f4f4f5; height: 8px; border-radius: 4px; }
-QScrollBar::handle:horizontal { background: #d4d4d8; border-radius: 4px; min-width: 32px; }
-QScrollBar::handle:horizontal:hover { background: #a1a1aa; }
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; }
+QScrollBar:horizontal {{ background: {c["surface"]}; height: 8px; border-radius: 4px; }}
+QScrollBar::handle:horizontal {{ background: {c["border"]}; border-radius: 4px; min-width: 32px; }}
+QScrollBar::handle:horizontal:hover {{ background: {c["textSubtle"]}; }}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0px; }}
 
-QScrollArea { border: none; }
+QScrollArea {{ border: none; }}
 """
 
 
@@ -769,7 +439,7 @@ def _add_shadow(
     effect = QGraphicsDropShadowEffect(widget)
     effect.setBlurRadius(blur)
     effect.setColor(QColor(*color))
-    effect.setOffset(0, 8)
+    effect.setOffset(0, 6)
     widget.setGraphicsEffect(effect)
 
 
@@ -924,14 +594,14 @@ class SettingsDialog(QDialog):
         emb_label.setObjectName("sectionLabel")
         form.addWidget(emb_label)
         self._emb_input = QLineEdit(self._settings.embedding_model)
-        self._emb_input.setToolTip("Modell, das für Einbettungen verwendet wird")
+        self._emb_input.setToolTip("Modell für Einbettungen")
         form.addWidget(self._emb_input)
 
         chat_label = QLabel("Chat-Modell")
         chat_label.setObjectName("sectionLabel")
         form.addWidget(chat_label)
         self._chat_input = QLineEdit(self._settings.chat_model)
-        self._chat_input.setToolTip("Modell, das für Antworten im Chat verwendet wird")
+        self._chat_input.setToolTip("Modell für Antworten im Chat")
         form.addWidget(self._chat_input)
 
         chunk_label = QLabel("Chunk-Größe")
@@ -941,7 +611,7 @@ class SettingsDialog(QDialog):
         self._chunk_input.setRange(128, 2048)
         self._chunk_input.setSingleStep(64)
         self._chunk_input.setValue(self._settings.chunk_size)
-        self._chunk_input.setToolTip("Größe der Text-Blöcke, in die Inhalte aufgeteilt werden")
+        self._chunk_input.setToolTip("Größe der Text-Blöcke")
         form.addWidget(self._chunk_input)
 
         layout.addWidget(card)
@@ -1129,11 +799,11 @@ class KesselWindow(QMainWindow):
     def _build_sidebar(self) -> QFrame:
         frame = QFrame()
         frame.setObjectName("sidebarFrame")
-        frame.setFixedWidth(240)
+        frame.setFixedWidth(220)
 
         layout = QVBoxLayout(frame)
-        layout.setContentsMargins(16, 24, 16, 24)
-        layout.setSpacing(6)
+        layout.setContentsMargins(14, 24, 14, 24)
+        layout.setSpacing(4)
 
         title = QLabel("Kessel")
         title.setObjectName("sidebarTitle")
@@ -1142,7 +812,7 @@ class KesselWindow(QMainWindow):
 
         layout.addWidget(title)
         layout.addWidget(subtitle)
-        layout.addSpacing(36)
+        layout.addSpacing(40)
 
         nav_items = [
             ("add", "Hinzufügen", "Text, Dateien oder URLs hinzufügen (Ctrl+1)"),
@@ -1179,7 +849,7 @@ class KesselWindow(QMainWindow):
         self._theme_btn.setText("Dunkles Design" if self._dark_mode else "Helles Design")
         app = QApplication.instance()
         if isinstance(app, QApplication):
-            app.setStyleSheet(DARK_STYLESHEET if self._dark_mode else LIGHT_STYLESHEET)
+            app.setStyleSheet(_stylesheet(self._dark_mode))
 
     def _build_main(self) -> QWidget:
         widget = QWidget()
@@ -1207,7 +877,7 @@ class KesselWindow(QMainWindow):
     def _build_header(self) -> QFrame:
         frame = QFrame()
         frame.setObjectName("headerFrame")
-        frame.setFixedHeight(80)
+        frame.setFixedHeight(76)
 
         layout = QHBoxLayout(frame)
         layout.setContentsMargins(32, 0, 32, 0)
@@ -1256,7 +926,6 @@ class KesselWindow(QMainWindow):
     def _wrap_card(self, elevated: bool = False) -> QFrame:
         card = QFrame()
         card.setObjectName("cardElevated" if elevated else "card")
-        _add_shadow(card, blur=28, color=(0, 0, 0, 90))
         return card
 
     def _build_empty_state(
@@ -1317,7 +986,7 @@ class KesselWindow(QMainWindow):
         layout.addWidget(self._add_welcome)
 
         # Text input
-        self._text_card = self._wrap_card()
+        self._text_card = self._wrap_card(elevated=True)
         card_layout = QVBoxLayout(self._text_card)
         card_layout.setContentsMargins(22, 22, 22, 22)
         card_layout.setSpacing(14)
@@ -1336,7 +1005,7 @@ class KesselWindow(QMainWindow):
 
         add_btn = QPushButton("In Kessel speichern")
         add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        add_btn.setToolTip("Text speichern (Ctrl+Enter im Eingabefeld)")
+        add_btn.setToolTip("Text speichern")
         add_btn.clicked.connect(self._on_add_text)
         card_layout.addWidget(add_btn, alignment=Qt.AlignmentFlag.AlignLeft)
         self._add_btn = add_btn
@@ -1412,8 +1081,8 @@ class KesselWindow(QMainWindow):
         return page
 
     def _build_metric(self, label: str, value: str) -> tuple[QFrame, QLabel]:
-        card = self._wrap_card()
-        card.setFixedWidth(160)
+        card = QFrame()
+        card.setObjectName("metricCard")
         layout = QVBoxLayout(card)
         layout.setContentsMargins(18, 18, 18, 18)
         layout.setSpacing(4)
@@ -1434,7 +1103,7 @@ class KesselWindow(QMainWindow):
         layout.setContentsMargins(32, 28, 32, 28)
         layout.setSpacing(20)
 
-        search_card = self._wrap_card()
+        search_card = self._wrap_card(elevated=True)
         search_layout = QHBoxLayout(search_card)
         search_layout.setContentsMargins(18, 18, 18, 18)
         search_layout.setSpacing(14)
@@ -1611,13 +1280,13 @@ class KesselWindow(QMainWindow):
         self._chat_empty.setVisible(len(messages) == 0)
 
     def _append_chat_message(self, role: str, content: str) -> None:
-        user_color = "#c4b5fd"
+        primary = _DARK["primary"] if self._dark_mode else _LIGHT["primary"]
         if role == "user":
             html = (
-                f"<div style='margin: 16px 0 16px auto; max-width: 80%; padding: 14px 18px; "
-                f"background: rgba(139,92,246,0.12); border-radius: 16px 16px 4px 16px; "
-                f"color: #fafafa;'>"
-                f"<div style='font-size: 12px; font-weight: 700; color: {user_color}; margin-bottom: 6px;'>Du</div>"
+                f"<div style='margin: 16px 0 16px auto; max-width: 78%; padding: 14px 18px; "
+                f"background: {primary}18; border-radius: 16px 16px 4px 16px; "
+                f"color: {_DARK['text'] if self._dark_mode else _LIGHT['text']}; border: 1px solid {primary}30;'>"
+                f"<div style='font-size: 12px; font-weight: 700; color: {primary}; margin-bottom: 6px;'>Du</div>"
                 f"{self._markdown_to_html(content)}</div>"
             )
         else:
@@ -1625,17 +1294,17 @@ class KesselWindow(QMainWindow):
             source_html = ""
             if sources:
                 badges = " ".join(
-                    f"<span style='display: inline-block; background: rgba(139,92,246,0.10); "
-                    f"color: #c4b5fd; padding: 2px 8px; border-radius: 4px; font-size: 11px; margin-right: 4px;'>"
+                    f"<span style='display: inline-block; background: {primary}12; "
+                    f"color: {primary}; padding: 2px 8px; border-radius: 4px; font-size: 11px; margin-right: 4px;'>"
                     f"{s}</span>"
                     for s in sources[:5]
                 )
                 source_html = f"<div style='margin-top: 10px;'>{badges}</div>"
             html = (
-                f"<div style='margin: 16px 0; max-width: 85%; padding: 14px 18px; "
+                f"<div style='margin: 16px 0; max-width: 82%; padding: 14px 18px; "
                 f"background: rgba(255,255,255,0.03); border-radius: 16px 16px 16px 4px; "
-                f"border: 1px solid rgba(255,255,255,0.06); color: #fafafa;'>"
-                f"<div style='font-size: 12px; font-weight: 700; color: #fafafa; margin-bottom: 6px;'>Kessel</div>"
+                f"border: 1px solid rgba(255,255,255,0.05); color: {_DARK['text'] if self._dark_mode else _LIGHT['text']};'>"
+                f"<div style='font-size: 12px; font-weight: 700; color: {_DARK['text'] if self._dark_mode else _LIGHT['text']}; margin-bottom: 6px;'>Kessel</div>"
                 f"{self._markdown_to_html(content)}"
                 f"{source_html}</div>"
             )
@@ -1748,7 +1417,7 @@ class KesselWindow(QMainWindow):
         if task == "chat":
             self._remove_typing_indicator()
             self._chat_history.append(
-                "<div style='color: #fca5a5; margin: 12px 0;'>"
+                f"<div style='color: {_DARK['error'] if self._dark_mode else _LIGHT['error']}; margin: 12px 0;'>"
                 "<b>Fehler:</b> Antwort konnte nicht erzeugt werden.</div>"
             )
 
@@ -1758,7 +1427,8 @@ class KesselWindow(QMainWindow):
         self._typing_indicator = QLabel("Kessel denkt nach…")
         self._typing_indicator.setObjectName("typingIndicator")
         self._chat_history.append(
-            "<div id='typing-indicator' style='margin: 12px 0; color: #71717a; font-style: italic;'>"
+            "<div id='typing-indicator' style='margin: 12px 0; color: "
+            f"{_DARK['textSubtle'] if self._dark_mode else _LIGHT['textSubtle']}; font-style: italic;'>"
             "Kessel denkt nach…</div>"
         )
         scrollbar = self._chat_history.verticalScrollBar()
@@ -1904,6 +1574,7 @@ class KesselWindow(QMainWindow):
     def _build_search_result_card(self, result: Any) -> QFrame:
         card = QFrame()
         card.setObjectName("searchResultCard")
+        card.setCursor(Qt.CursorShape.PointingHandCursor)
 
         layout = QVBoxLayout(card)
         layout.setContentsMargins(20, 18, 20, 18)
@@ -1927,7 +1598,7 @@ class KesselWindow(QMainWindow):
 
         top.addStretch()
 
-        score_badge = self._build_badge(f"{score:.2f}")
+        score_badge = self._build_badge(f"{score:.2f}", accent=True)
         top.addWidget(score_badge)
         layout.addLayout(top)
 
@@ -1960,9 +1631,12 @@ class KesselWindow(QMainWindow):
 
         return card
 
-    def _build_badge(self, text: str, secondary: bool = False) -> QFrame:
+    def _build_badge(self, text: str, secondary: bool = False, accent: bool = False) -> QFrame:
         badge = QFrame()
-        badge.setObjectName("badgeSecondary" if secondary else "badge")
+        if accent:
+            badge.setObjectName("badgeAccent")
+        else:
+            badge.setObjectName("badgeSecondary" if secondary else "badge")
         layout = QHBoxLayout(badge)
         layout.setContentsMargins(8, 4, 8, 4)
         label = QLabel(text)
@@ -1973,7 +1647,6 @@ class KesselWindow(QMainWindow):
         return badge
 
     def _display_buckets(self, buckets: dict[str, int]) -> None:
-        # Clear existing widgets except stretch
         while self._buckets_layout.count() > 1:
             item = self._buckets_layout.takeAt(0)
             if item is not None:
@@ -1997,6 +1670,7 @@ class KesselWindow(QMainWindow):
     def _build_bucket_card(self, name: str, count: int) -> QFrame:
         card = QFrame()
         card.setObjectName("bucketCard")
+        card.setCursor(Qt.CursorShape.PointingHandCursor)
 
         layout = QHBoxLayout(card)
         layout.setContentsMargins(18, 16, 18, 16)
@@ -2022,13 +1696,18 @@ def run_desktop() -> None:
     """Startet die Desktop-Anwendung."""
     app = QApplication(sys.argv)
 
-    font = QFont()
-    font.setPointSize(13)
-    app.setFont(font)
+    # Versuche Skill-empfohlene Schriften zu laden, falls vorhanden.
+    heading_font = QFont("Cormorant Garamond", 13)
+    heading_font.setStyleHint(QFont.StyleHint.Serif)
+    body_font = QFont("Inter", 13)
+    body_font.setStyleHint(QFont.StyleHint.SansSerif)
 
-    app.setStyleSheet(DARK_STYLESHEET)
+    app.setFont(body_font)
+    app.setStyleSheet(_stylesheet(dark=True))
 
     window = KesselWindow()
+    # Überschriften im Header bekommen die Serif-Schrift.
+    window._page_title.setFont(heading_font)
     window.show()
     sys.exit(app.exec())
 
