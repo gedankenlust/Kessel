@@ -587,6 +587,10 @@ class Worker(QThread):
                 "buckets": len(list_buckets(self._store)),
             }
 
+        if self.task == "library":
+            sources = self._store.list_sources()
+            return [(source, self._store.count_source(source)) for source in sources]
+
         return None
 
 
@@ -812,6 +816,11 @@ class KesselWindow(QMainWindow):
         self._topics_scroll: QScrollArea
         self._topics_layout: QVBoxLayout
         self._topic_filter: QLineEdit
+        self._library_empty: QWidget
+        self._library_scroll: QScrollArea
+        self._library_container: QWidget
+        self._library_layout: QVBoxLayout
+        self._library_refresh_btn: QPushButton
         self._stat_entries_value: QLabel
         self._stat_topics_value: QLabel
 
@@ -855,7 +864,8 @@ class KesselWindow(QMainWindow):
             ("Ctrl+1", "add"),
             ("Ctrl+2", "search"),
             ("Ctrl+3", "topics"),
-            ("Ctrl+4", "chat"),
+            ("Ctrl+4", "library"),
+            ("Ctrl+5", "chat"),
         ]:
             shortcut = QShortcut(QKeySequence(seq), self)
             shortcut.activated.connect(lambda p=page: self._select_page(p))
@@ -921,7 +931,8 @@ class KesselWindow(QMainWindow):
             ("add", "add", t("nav.add"), t("nav.add") + " (Ctrl+1)"),
             ("search", "search", t("nav.search"), t("nav.search") + " (Ctrl+2)"),
             ("topics", "topics", t("nav.topics"), t("nav.topics") + " (Ctrl+3)"),
-            ("chat", "chat", t("nav.chat"), t("nav.chat") + " (Ctrl+4)"),
+            ("library", "document", t("nav.library"), t("nav.library") + " (Ctrl+4)"),
+            ("chat", "chat", t("nav.chat"), t("nav.chat") + " (Ctrl+5)"),
         ]
         for key, icon, label, tooltip in nav_items:
             layout.addWidget(self._build_nav_button(key, icon, label, tooltip))
@@ -982,6 +993,7 @@ class KesselWindow(QMainWindow):
         self._pages["add"] = self._build_add_page()
         self._pages["search"] = self._build_search_page()
         self._pages["topics"] = self._build_topics_page()
+        self._pages["library"] = self._build_library_page()
         self._pages["chat"] = self._build_chat_page()
         for page in self._pages.values():
             self._stack.addWidget(page)
@@ -1016,6 +1028,7 @@ class KesselWindow(QMainWindow):
             "add": (t("header.add"), t("header.add_sub")),
             "search": (t("header.search"), t("header.search_sub")),
             "topics": (t("header.topics"), t("header.topics_sub")),
+            "library": (t("header.library"), t("header.library_sub")),
             "chat": (t("header.chat"), t("header.chat_sub")),
         }
         title, subtitle = titles[key]
@@ -1033,6 +1046,8 @@ class KesselWindow(QMainWindow):
 
         if key == "topics":
             self._on_refresh_topics()
+        elif key == "library":
+            self._on_refresh_library()
 
     def _wrap_card(self, elevated: bool = False) -> QFrame:
         card = QFrame()
@@ -1270,6 +1285,116 @@ class KesselWindow(QMainWindow):
 
         self._topics_scroll.hide()
         return page
+
+    def _build_library_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(20)
+
+        header = QHBoxLayout()
+        refresh_btn = QPushButton(t("library.refresh"))
+        refresh_btn.setObjectName("secondary")
+        refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        refresh_btn.clicked.connect(self._on_refresh_library)
+        self._library_refresh_btn = refresh_btn
+        header.addWidget(refresh_btn)
+        header.addStretch()
+        layout.addLayout(header)
+
+        self._library_scroll = QScrollArea()
+        self._library_scroll.setWidgetResizable(True)
+        self._library_container = QWidget()
+        self._library_layout = QVBoxLayout(self._library_container)
+        self._library_layout.setContentsMargins(0, 0, 0, 0)
+        self._library_layout.setSpacing(10)
+        self._library_layout.addStretch()
+        self._library_scroll.setWidget(self._library_container)
+        layout.addWidget(self._library_scroll, 1)
+
+        self._library_empty = self._build_empty_state(
+            title=t("library.empty_title"),
+            subtitle=t("library.empty_sub"),
+            cta_text=t("topics.add_content"),
+            cta_callback=lambda: self._select_page("add"),
+        )
+        layout.addWidget(self._library_empty, 1)
+
+        self._library_scroll.hide()
+        return page
+
+    def _on_refresh_library(self) -> None:
+        self._run_worker("library")
+
+    def _display_library(self, sources: list[tuple[str, int]]) -> None:
+        self._set_loading("library", False)
+        while self._library_layout.count() > 1:
+            item = self._library_layout.takeAt(0)
+            if item is None:
+                continue
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+            child_layout = item.layout()
+            if child_layout is not None:
+                self._clear_layout(child_layout)
+
+        is_empty = not sources
+        self._library_empty.setVisible(is_empty)
+        self._library_scroll.setVisible(not is_empty)
+
+        for source, count in sources:
+            row = self._build_library_row(source, count)
+            self._library_layout.insertWidget(self._library_layout.count() - 1, row)
+
+    def _build_library_row(self, source: str, count: int) -> QFrame:
+        c = _DARK if self._dark_mode else _LIGHT
+        card = QFrame()
+        card.setObjectName("card")
+        card.setStyleSheet(
+            f"QFrame#card {{ background-color: {c['surface']}; "
+            f"border: 1px solid {c['border']}; border-radius: 10px; }}"
+        )
+        layout = QHBoxLayout(card)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(12)
+
+        text_layout = QVBoxLayout()
+        text_layout.setSpacing(2)
+        name_label = QLabel(source)
+        name_label.setObjectName("topicName")
+        name_label.setStyleSheet(f"color: {c['text']}; font-weight: 600; font-size: 14px;")
+        name_label.setWordWrap(True)
+        text_layout.addWidget(name_label)
+        count_label = QLabel(t("library.chunks", count=count))
+        count_label.setObjectName("topicCount")
+        count_label.setStyleSheet(f"color: {c['textMuted']}; font-size: 12px;")
+        text_layout.addWidget(count_label)
+        layout.addLayout(text_layout, 1)
+
+        delete_btn = QPushButton(t("library.delete"))
+        delete_btn.setObjectName("dangerButton")
+        delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        delete_btn.clicked.connect(lambda checked=False, s=source: self._on_delete_source(s))
+        layout.addWidget(delete_btn)
+        return card
+
+    def _on_delete_source(self, source: str) -> None:
+        reply = QMessageBox.question(
+            self,
+            t("library.delete"),
+            t("library.delete_confirm", source=source),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            DocumentStore().delete_source(source)
+            self._on_refresh_library()
+            self._refresh_stats()
+        except Exception as exc:
+            QMessageBox.critical(self, t("dialog.error"), str(exc))
 
     def _build_chat_page(self) -> QWidget:
         page = QWidget()
@@ -1521,6 +1646,11 @@ class KesselWindow(QMainWindow):
         elif task == "refine_buckets":
             self._refine_btn.setEnabled(not loading)
             self._refine_btn.setText(t("topics.refining") if loading else t("topics.refine"))
+        elif task == "library":
+            self._library_refresh_btn.setEnabled(not loading)
+            self._library_refresh_btn.setText(
+                t("library.refresh") + "…" if loading else t("library.refresh")
+            )
 
     def _handle_result(self, task: str, result: Any) -> None:
         if task == "add" or task == "ingest" or task == "ingest_url":
@@ -1543,6 +1673,8 @@ class KesselWindow(QMainWindow):
             self._chat_empty.setVisible(False)
         elif task == "stats":
             self._update_stats(result)
+        elif task == "library":
+            self._display_library(result)
 
     def _handle_error(self, task: str) -> None:
         if task == "chat":

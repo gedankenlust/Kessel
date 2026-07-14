@@ -141,6 +141,17 @@ class DocumentStore:
         """Löscht alle Chunks einer Quelle."""
         self.collection.delete(where={"source": source})
 
+    def list_sources(self) -> list[str]:
+        """Gibt alle eindeutigen Quellen zurück."""
+        results: Any = self.collection.get(include=["metadatas"])
+        sources = {meta.get("source", "unknown") for meta in results.get("metadatas", [])}
+        return sorted(sources)
+
+    def count_source(self, source: str) -> int:
+        """Gibt die Anzahl der Chunks einer Quelle zurück."""
+        results: Any = self.collection.get(where={"source": source}, include=[])
+        return len(results.get("ids", []))
+
     def rename_bucket(self, old_name: str, new_name: str) -> None:
         """Benennt alle Chunks eines Buckets um."""
         results: Any = self.collection.get(where={"bucket": old_name}, include=["metadatas"])

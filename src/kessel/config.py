@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     chunk_overlap: int = 50
 
     # Suche
-    search_top_k: int = 5
+    search_top_k: int = 10
 
     @property
     def chroma_dir(self) -> Path:
