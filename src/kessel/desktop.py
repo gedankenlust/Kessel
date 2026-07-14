@@ -60,6 +60,7 @@ from kessel.ingest import (
     ingest_url,
     is_url,
 )
+from kessel.omnibox import OmniboxDialog
 from kessel.rag import ChatError, chat_stream
 from kessel.search import search
 from kessel.store import DocumentStore
@@ -923,6 +924,7 @@ class KesselWindow(QMainWindow):
             shortcut.activated.connect(lambda p=page: self._select_page(p))
         QShortcut(QKeySequence("Ctrl+O"), self).activated.connect(self._on_ingest_file)
         QShortcut(QKeySequence("Ctrl+Shift+O"), self).activated.connect(self._focus_url_input)
+        QShortcut(QKeySequence("Ctrl+K"), self).activated.connect(self._open_omnibox)
 
     def _retranslate_ui(self) -> None:
         """Refresh visible UI texts after a language switch without restart."""
@@ -956,6 +958,27 @@ class KesselWindow(QMainWindow):
     def _focus_url_input(self) -> None:
         self._select_page("add")
         self._url_input.setFocus()
+
+    def _open_omnibox(self) -> None:
+        dialog = OmniboxDialog(self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        action = dialog.action()
+        if action is None:
+            return
+        kind, payload = action
+        if kind == "ingest_url":
+            self._select_page("add")
+            self._url_input.setText(payload)
+            self._on_ingest_url()
+        elif kind == "search":
+            self._select_page("search")
+            self._search_input.setText(payload)
+            self._on_search()
+        elif kind == "chat":
+            self._select_page("chat")
+            self._chat_input.setText(payload)
+            self._on_chat()
         self._url_input.selectAll()
 
     def _show_toast(self, message: str, kind: str = "info", duration_ms: int = 3000) -> None:

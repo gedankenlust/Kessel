@@ -1,0 +1,55 @@
+"""Global quick-capture dialog (Cmd/Ctrl+K) for Kessel."""
+
+from __future__ import annotations
+
+from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QVBoxLayout, QWidget
+
+from kessel.i18n import t
+from kessel.ingest import is_url
+
+
+class OmniboxDialog(QDialog):
+    """A single input that guesses intent: URL -> import, question -> chat, else search."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(t("omnibox.title"))
+        self.setMinimumWidth(480)
+        layout = QVBoxLayout(self)
+        layout.setSpacing(12)
+
+        hint = QLabel(t("omnibox.hint"))
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+
+        self._input = QLineEdit()
+        self._input.setPlaceholderText(t("omnibox.placeholder"))
+        self._input.returnPressed.connect(self._submit)
+        layout.addWidget(self._input)
+
+        self._action: tuple[str, str] | None = None
+
+    def _submit(self) -> None:
+        text = self._input.text().strip()
+        if not text:
+            self.reject()
+            return
+
+        lowered = text.lower()
+        chat_prefixes = ("frage:", "question:", "q:")
+        if is_url(text):
+            self._action = ("ingest_url", text)
+        elif text.endswith("?") or any(lowered.startswith(p) for p in chat_prefixes):
+            # Strip optional chat prefix so the question stays clean.
+            for prefix in chat_prefixes:
+                if lowered.startswith(prefix):
+                    text = text[len(prefix) :].strip()
+                    break
+            self._action = ("chat", text)
+        else:
+            self._action = ("search", text)
+        self.accept()
+
+    def action(self) -> tuple[str, str] | None:
+        """Returns the chosen action and payload after the dialog is accepted."""
+        return self._action
