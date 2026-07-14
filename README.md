@@ -97,6 +97,8 @@ Kessel liest Einstellungen aus Umgebungsvariablen oder einer `.env`-Datei im Pro
 | `KESSEL_CHUNK_SIZE` | Chunk-Größe | `512` |
 | `KESSEL_LANGUAGE` | Oberflächensprache (`en` oder `de`) | `en` |
 
+**Was ist ein Chunk?** Lange Texte werden in kleine Abschnitte (Chunks) geschnitten, bevor sie an das Embedding-Modell geschickt werden. Die Chunk-Größe legt fest, wie viele Zeichen ein solcher Abschnitt maximal enthält. Ein kleinerer Wert macht die Suche präziser, ein größerer Wert behält mehr Zusammenhang pro Abschnitt.
+
 Beispiel `.env`:
 
 ```bash

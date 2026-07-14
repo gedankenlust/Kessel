@@ -655,6 +655,10 @@ class SettingsDialog(QDialog):
         self._chunk_input.setSingleStep(64)
         self._chunk_input.setValue(self._settings.chunk_size)
         form.addWidget(self._chunk_input)
+        chunk_hint = QLabel(t("settings.chunk_size_hint"))
+        chunk_hint.setObjectName("hintLabel")
+        chunk_hint.setWordWrap(True)
+        form.addWidget(chunk_hint)
 
         lang_label = QLabel(t("settings.language"))
         lang_label.setObjectName("hintLabel")
