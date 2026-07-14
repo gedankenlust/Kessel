@@ -176,16 +176,26 @@ QPushButton#navButton:checked:hover {{
     background-color: {c["border"]};
 }}
 
-QSvgWidget#navIcon {{
-    color: inherit;
+QPushButton#navButton QSvgWidget#navIcon {{
+    color: {c["textMuted"]};
     background-color: transparent;
 }}
 
-QLabel#navLabel {{
-    color: inherit;
+QPushButton#navButton:hover QSvgWidget#navIcon,
+QPushButton#navButton:checked QSvgWidget#navIcon {{
+    color: {c["text"]};
+}}
+
+QPushButton#navButton QLabel#navLabel {{
+    color: {c["textMuted"]};
     background-color: transparent;
     font-weight: 600;
     font-size: 13px;
+}}
+
+QPushButton#navButton:hover QLabel#navLabel,
+QPushButton#navButton:checked QLabel#navLabel {{
+    color: {c["text"]};
 }}
 
 QPushButton#themeChip {{
