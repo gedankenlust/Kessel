@@ -107,6 +107,18 @@ KESSEL_LANGUAGE=de
 
 In der Desktop-App kannst du die Einstellungen auch direkt über den Reiter **Einstellungen** anpassen.
 
+## Wo werden Daten gespeichert?
+
+Kessel speichert alles lokal auf deinem Rechner – es werden keine Daten ins Netzwerk geschickt.
+
+| Speicherort | Inhalt |
+|---|---|
+| `~/.kessel/data/chroma/` | Vektordatenbank mit allen Text-Chunks und Embeddings (ChromaDB) |
+| `~/.kessel/data/blobs/` | Originalinhalte (z. B. heruntergeladene Webseiten, extrahierte Texte) |
+| `~/.kessel/data/chat_history.db` | SQLite-Datenbank mit dem Chat-Verlauf |
+
+Den Pfad kannst du über `KESSEL_DATA_DIR` ändern. In der Desktop-App findest du in den **Einstellungen** einen Button, um den aktuellen Datenordner direkt im Finder/Explorer zu öffnen.
+
 ## Entwicklung
 
 ```bash

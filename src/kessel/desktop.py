@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any
 
 import markdown
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QKeySequence, QShortcut
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QKeySequence, QShortcut
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QApplication,
@@ -598,6 +598,22 @@ class SettingsDialog(QDialog):
             setattr(self, f"_{attr}_input", line)
             form.addWidget(line)
 
+        data_label = QLabel(t("settings.data_folder"))
+        data_label.setObjectName("hintLabel")
+        form.addWidget(data_label)
+        data_row = QHBoxLayout()
+        data_row.setSpacing(10)
+        data_path = QLabel(str(self._settings.data_dir))
+        data_path.setObjectName("hintLabel")
+        data_path.setWordWrap(True)
+        data_row.addWidget(data_path, 1)
+        open_data_btn = QPushButton(t("settings.open_data_folder"))
+        open_data_btn.setObjectName("secondary")
+        open_data_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        open_data_btn.clicked.connect(self._open_data_folder)
+        data_row.addWidget(open_data_btn)
+        form.addLayout(data_row)
+
         chunk_label = QLabel(t("settings.chunk_size"))
         chunk_label.setObjectName("hintLabel")
         form.addWidget(chunk_label)
@@ -692,6 +708,10 @@ class SettingsDialog(QDialog):
             self.accept()
         except Exception as exc:
             QMessageBox.critical(self, "Error", f"Could not save settings: {exc}")
+
+    def _open_data_folder(self) -> None:
+        self._settings.ensure_dirs()
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._settings.data_dir)))
 
     def _clear_all_data(self) -> None:
         reply = QMessageBox.question(
