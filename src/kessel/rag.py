@@ -18,6 +18,25 @@ def _system_prompt() -> str:
     return t("rag.system_prompt")
 
 
+_MAX_LIST_CHUNKS = 500
+
+_LIST_QUERY_KEYWORDS = (
+    "alle",
+    "sämtliche",
+    "vollständig",
+    "komplett",
+    "liste",
+    "aufzählen",
+    "list",
+    "enumerate",
+)
+
+
+def _is_list_query(question: str) -> bool:
+    lowered = question.lower()
+    return any(kw in lowered for kw in _LIST_QUERY_KEYWORDS)
+
+
 class ChatError(Exception):
     """Fehler während des RAG-Chats."""
 
@@ -51,13 +70,22 @@ def chat(
         add_message("assistant", answer, session_id=session_id)
         return answer
 
-    context_parts: list[str] = []
-    sources: set[str] = set()
-    for result in results:
-        source = result.chunk.source
-        sources.add(source)
-        content = result.chunk.content.replace("\n", " ")
-        context_parts.append(f"{t('rag.source_prefix', source=source)}\n{content}")
+    sources = {result.chunk.source for result in results}
+
+    # For "list all"-style queries, expand to all chunks of the most relevant source.
+    if _is_list_query(question) and sources:
+        target_source = next(iter(sources))
+        all_chunks = store.get_source_chunks(target_source)[:_MAX_LIST_CHUNKS]
+        context_parts = []
+        for chunk in all_chunks:
+            content = chunk.content.replace("\n", " ")
+            context_parts.append(f"{t('rag.source_prefix', source=chunk.source)}\n{content}")
+    else:
+        context_parts = []
+        for result in results:
+            source = result.chunk.source
+            content = result.chunk.content.replace("\n", " ")
+            context_parts.append(f"{t('rag.source_prefix', source=source)}\n{content}")
 
     context = "\n\n---\n\n".join(context_parts)
 

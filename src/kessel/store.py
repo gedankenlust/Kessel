@@ -164,6 +164,29 @@ class DocumentStore:
         results: Any = self.collection.get(where={"source": source}, include=[])
         return len(results.get("ids", []))
 
+    def get_source_chunks(self, source: str) -> list[DocumentChunk]:
+        """Gibt alle Chunks einer Quelle zurück."""
+        results: Any = self.collection.get(
+            where={"source": source},
+            include=["documents", "metadatas"],
+        )
+        chunks: list[DocumentChunk] = []
+        ids = results.get("ids", [])
+        documents = results.get("documents", [])
+        metadatas = results.get("metadatas", [])
+        for i in range(len(ids)):
+            meta = metadatas[i] if i < len(metadatas) else {}
+            chunks.append(
+                DocumentChunk(
+                    id=ids[i],
+                    source=source,
+                    content=documents[i],
+                    index=int(meta.get("index", 0)),
+                    bucket=meta.get("bucket"),
+                )
+            )
+        return chunks
+
     def rename_bucket(self, old_name: str, new_name: str) -> None:
         """Benennt alle Chunks eines Buckets um."""
         results: Any = self.collection.get(where={"bucket": old_name}, include=["metadatas"])
