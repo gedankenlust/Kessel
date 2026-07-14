@@ -143,6 +143,22 @@ The data directory has permissions `0700` so only your user can read it. In the 
 - Single files larger than 256 MB are rejected during ingestion.
 - Chat output is HTML-escaped before rendering and remote images are stripped.
 
+## Build a standalone macOS app
+
+You can package the desktop UI as a real `.app` bundle that you can drag into **Applications**:
+
+```bash
+uv run python scripts/build_macos_app.py
+```
+
+The bundle is created at `dist/Kessel.app` (about 200 MB). To install it:
+
+```bash
+cp -R dist/Kessel.app /Applications/
+```
+
+Because the app is not signed with an Apple Developer ID, macOS shows a security warning on the first launch. Open it with **Right-click → Open** instead of a double-click.
+
 ## Development
 
 ```bash
