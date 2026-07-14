@@ -6,7 +6,7 @@ import html
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlparse
 
 import markdown
@@ -57,7 +57,7 @@ from kessel.ingest import (
     ingest_url,
     is_url,
 )
-from kessel.rag import ChatError, chat
+from kessel.rag import ChatError, chat_stream
 from kessel.search import search
 from kessel.store import DocumentStore
 
@@ -516,6 +516,7 @@ class Worker(QThread):
 
     finished = Signal(object)
     error = Signal(str)
+    progress = Signal(str)
 
     def __init__(self, task: str, **kwargs: Any) -> None:
         super().__init__()
@@ -574,7 +575,10 @@ class Worker(QThread):
 
         if self.task == "chat":
             question: str = self.kwargs["question"]
-            return chat(question, store=self._store, embedder=self._embedder)
+            streamer = chat_stream(question, store=self._store, embedder=self._embedder)
+            for token in streamer:
+                self.progress.emit(token)
+            return streamer.full_answer
 
         if self.task == "stats":
             return {
@@ -764,6 +768,9 @@ class KesselWindow(QMainWindow):
         self._topics_data: dict[str, int] = {}
         self._search_result_data: list[Any] = []
         self._typing_indicator_row: QHBoxLayout | None = None
+        self._streaming_bubble: QFrame | None = None
+        self._streaming_label: QLabel | None = None
+        self._streaming_text: str = ""
         self._last_page = str(self._settings.value("last_page", "add"))
 
         self._restore_geometry()
@@ -1657,8 +1664,35 @@ class KesselWindow(QMainWindow):
         self._active_workers.append(worker)
         worker.finished.connect(lambda result, w=worker: self._cleanup_worker(w, result))
         worker.error.connect(lambda msg, w=worker: self._cleanup_worker_error(w, msg))
+        worker.progress.connect(lambda token, w=worker: self._on_worker_progress(w.task, token))
         worker.start()
         return worker
+
+    def _on_worker_progress(self, task: str, token: str) -> None:
+        if task == "chat":
+            if self._streaming_label is None:
+                self._streaming_label = self._start_streaming_answer()
+            self._streaming_text += token
+            self._streaming_label.setText(self._markdown_to_html(self._streaming_text))
+            QTimer.singleShot(0, self._scroll_chat_to_bottom)
+
+    def _start_streaming_answer(self) -> QLabel:
+        """Insert an empty assistant bubble and return its text label."""
+        self._chat_empty.setVisible(False)
+        self._remove_typing_indicator()
+        bubble = self._create_bubble_widget("assistant", "")
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        row.addWidget(bubble)
+        row.addStretch()
+        index = self._chat_history_layout.count() - 1
+        self._chat_history_layout.insertLayout(index, row)
+        self._streaming_bubble = bubble
+        label = bubble.findChild(QLabel, "chatBubbleText")
+        if label is None:
+            label = QLabel()
+        QTimer.singleShot(0, self._scroll_chat_to_bottom)
+        return label
 
     def _cleanup_worker(self, worker: Worker, result: Any) -> None:
         self._active_workers.remove(worker)
@@ -1710,7 +1744,27 @@ class KesselWindow(QMainWindow):
             self._show_toast(t("toast.refined", count=len(result)), kind="success")
         elif task == "chat":
             self._remove_typing_indicator()
-            self._append_chat_message("assistant", result)
+            if self._streaming_bubble is None:
+                self._append_chat_message("assistant", result)
+            else:
+                sources = self._extract_sources(result)
+                if sources:
+                    c = _DARK if self._dark_mode else _LIGHT
+                    chip_layout = QHBoxLayout()
+                    chip_layout.setSpacing(6)
+                    for s in sources[:5]:
+                        chip = QLabel(s)
+                        chip.setStyleSheet(
+                            f"QLabel {{ background-color: {_rgba(c['primary'], 0.06)}; "
+                            f"color: {c['primary']}; padding: 2px 8px; "
+                            f"border-radius: 4px; font-size: 11px; }}"
+                        )
+                        chip_layout.addWidget(chip)
+                    chip_layout.addStretch()
+                    cast(QVBoxLayout, self._streaming_bubble.layout()).addLayout(chip_layout)
+                self._streaming_bubble = None
+                self._streaming_label = None
+                self._streaming_text = ""
             self._chat_empty.setVisible(False)
         elif task == "stats":
             self._update_stats(result)
@@ -1720,6 +1774,9 @@ class KesselWindow(QMainWindow):
     def _handle_error(self, task: str) -> None:
         if task == "chat":
             self._remove_typing_indicator()
+            self._streaming_bubble = None
+            self._streaming_label = None
+            self._streaming_text = ""
             self._append_chat_message("assistant", t("chat.error_response"))
 
     def _show_typing_indicator(self) -> None:
