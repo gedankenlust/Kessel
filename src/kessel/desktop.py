@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QLineEdit,
     QMainWindow,
     QMessageBox,
@@ -49,6 +50,16 @@ from kessel.search import search
 from kessel.store import DocumentStore
 
 _ICON_DIR = Path(__file__).parent / "icons"
+
+
+def _rgba(hex_color: str, alpha: float) -> str:
+    """Convert #RRGGBB to an rgba() string Qt parses correctly."""
+    hex_color = hex_color.lstrip("#")
+    r = int(hex_color[0:2], 16)
+    g = int(hex_color[2:4], 16)
+    b = int(hex_color[4:6], 16)
+    return f"rgba({r}, {g}, {b}, {alpha})"
+
 
 # Design tokens — minimal, high-contrast, calm. Light mode is default.
 _LIGHT = {
@@ -91,15 +102,25 @@ _DARK = {
 def _stylesheet(dark: bool) -> str:
     c = _DARK if dark else _LIGHT
     return f"""
-* {{ outline: none; }}
-
 QMainWindow {{ background-color: {c["bg"]}; }}
 QWidget {{ background-color: transparent; color: {c["text"]}; }}
+
+QLineEdit:focus,
+QTextEdit:focus,
+QSpinBox:focus,
+QComboBox:focus {{
+    border: 2px solid {c["primary"]};
+}}
+
+QPushButton:focus {{
+    background-color: {c["primaryHover"]};
+    outline: 2px solid {_rgba(c["primary"], 0.5)};
+}}
 
 KesselWindow #mainContent {{ background-color: {c["bg"]}; }}
 
 KesselWindow #dropOverlay {{
-    background-color: {c["primary"]}10;
+    background-color: {_rgba(c["primary"], 0.06)};
     border: 2px dashed {c["primary"]};
     border-radius: 16px;
 }}
@@ -183,14 +204,14 @@ QPushButton#themeChip:hover {{
 }}
 
 QPushButton#themeChip:checked {{
-    background-color: {c["primary"]}10;
-    border-color: {c["primary"]}40;
+    background-color: {_rgba(c["primary"], 0.06)};
+    border-color: {_rgba(c["primary"], 0.25)};
     color: {c["primary"]};
 }}
 
 QFrame#dangerCard {{
     background-color: {c["surface"]};
-    border: 1px solid {c["error"]}30;
+    border: 1px solid {_rgba(c["error"], 0.19)};
     border-radius: 12px;
 }}
 
@@ -261,7 +282,7 @@ QFrame#resultCard {{
 }}
 
 QFrame#resultCard:hover {{
-    border-color: {c["primary"]}40;
+    border-color: {_rgba(c["primary"], 0.25)};
     background-color: {c["surfaceHover"]};
 }}
 
@@ -272,12 +293,12 @@ QFrame#topicCard {{
 }}
 
 QFrame#topicCard:hover {{
-    border-color: {c["primary"]}40;
+    border-color: {_rgba(c["primary"], 0.25)};
     background-color: {c["surfaceHover"]};
 }}
 
 QFrame#badge {{
-    background-color: {c["primary"]}10;
+    background-color: {_rgba(c["primary"], 0.06)};
     color: {c["primary"]};
     border-radius: 6px;
     padding: 2px 8px;
@@ -291,7 +312,7 @@ QFrame#badgeSecondary {{
 }}
 
 QFrame#badgeAccent {{
-    background-color: {c["accent"]}10;
+    background-color: {_rgba(c["accent"], 0.06)};
     color: {c["accent"]};
     border-radius: 6px;
     padding: 2px 8px;
@@ -304,14 +325,14 @@ QFrame#toast {{
 }}
 
 QFrame#toastSuccess {{
-    background-color: {c["success"]}10;
-    border: 1px solid {c["success"]}25;
+    background-color: {_rgba(c["success"], 0.06)};
+    border: 1px solid {_rgba(c["success"], 0.15)};
     border-radius: 10px;
 }}
 
 QFrame#toastError {{
-    background-color: {c["error"]}10;
-    border: 1px solid {c["error"]}25;
+    background-color: {_rgba(c["error"], 0.06)};
+    border: 1px solid {_rgba(c["error"], 0.15)};
     border-radius: 10px;
 }}
 
@@ -342,7 +363,7 @@ QPushButton#secondary {{
 }}
 
 QPushButton#secondary:hover {{
-    background-color: {c["primary"]}08;
+    background-color: {_rgba(c["primary"], 0.03)};
     border-color: {c["primary"]};
 }}
 
@@ -751,7 +772,7 @@ class KesselWindow(QMainWindow):
         self._dark_mode = False
         self._topics_data: dict[str, int] = {}
         self._search_result_data: list[Any] = []
-        self._typing_indicator: QLabel | None = None
+        self._typing_indicator_row: QHBoxLayout | None = None
 
         # Forward declarations for mypy.
         self._url_input: QLineEdit
@@ -766,7 +787,8 @@ class KesselWindow(QMainWindow):
         self._add_welcome: QWidget
         self._text_card: QFrame
         self._chat_empty: QWidget
-        self._chat_history: QTextEdit
+        self._chat_history_scroll: QScrollArea
+        self._chat_history_layout: QVBoxLayout
         self._chat_input: QTextEdit
         self._search_count: QLabel
         self._search_empty: QWidget
@@ -1245,11 +1267,18 @@ class KesselWindow(QMainWindow):
         history_layout = QVBoxLayout(history_card)
         history_layout.setContentsMargins(14, 14, 14, 14)
 
-        self._chat_history = QTextEdit()
-        self._chat_history.setReadOnly(True)
-        self._chat_history.setPlaceholderText(t("chat.empty_sub"))
-        self._chat_history.setMinimumHeight(360)
-        history_layout.addWidget(self._chat_history)
+        self._chat_history_scroll = QScrollArea()
+        self._chat_history_scroll.setWidgetResizable(True)
+        self._chat_history_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        chat_container = QWidget()
+        self._chat_history_layout = QVBoxLayout(chat_container)
+        self._chat_history_layout.setContentsMargins(0, 0, 0, 0)
+        self._chat_history_layout.setSpacing(14)
+        self._chat_history_layout.addStretch()
+        self._chat_history_scroll.setWidget(chat_container)
+        history_layout.addWidget(self._chat_history_scroll)
         layout.addWidget(history_card, 1)
 
         input_layout = QHBoxLayout()
@@ -1293,41 +1322,105 @@ class KesselWindow(QMainWindow):
         return super().eventFilter(source, event)
 
     def _load_chat_history(self) -> None:
-        self._chat_history.clear()
+        self._clear_chat_history()
         messages = get_messages()
         for msg in messages:
             self._append_chat_message(msg["role"], msg["content"])
         self._chat_empty.setVisible(len(messages) == 0)
 
-    def _append_chat_message(self, role: str, content: str) -> None:
+    def _clear_chat_history(self) -> None:
+        self._remove_typing_indicator()
+        while self._chat_history_layout.count() > 1:
+            item = self._chat_history_layout.takeAt(0)
+            if item is None:
+                continue
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+            child_layout = item.layout()
+            if child_layout is not None:
+                self._clear_layout(child_layout)
+
+    def _clear_layout(self, layout: QLayout) -> None:
+        while layout.count():
+            item = layout.takeAt(0)
+            if item is None:
+                continue
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+            child_layout = item.layout()
+            if child_layout is not None:
+                self._clear_layout(child_layout)
+
+    def _create_bubble_widget(self, role: str, content: str) -> QFrame:
+        """Build a real chat bubble widget with selectable text and source chips."""
         c = _DARK if self._dark_mode else _LIGHT
+        bubble = QFrame()
+        bubble.setObjectName("chatBubbleUser" if role == "user" else "chatBubbleAssistant")
+        bubble.setMaximumWidth(700)
+
+        layout = QVBoxLayout(bubble)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+
+        text_label = QLabel(self._markdown_to_html(content))
+        text_label.setWordWrap(True)
+        text_label.setTextFormat(Qt.TextFormat.RichText)
+        text_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        text_label.setObjectName("chatBubbleText")
+        layout.addWidget(text_label)
+
+        if role != "user":
+            sources = self._extract_sources(content)
+            if sources:
+                chip_layout = QHBoxLayout()
+                chip_layout.setSpacing(6)
+                for s in sources[:5]:
+                    chip = QLabel(s)
+                    chip.setStyleSheet(
+                        f"QLabel {{ background-color: {_rgba(c['primary'], 0.06)}; "
+                        f"color: {c['primary']}; padding: 2px 8px; "
+                        f"border-radius: 4px; font-size: 11px; }}"
+                    )
+                    chip_layout.addWidget(chip)
+                chip_layout.addStretch()
+                layout.addLayout(chip_layout)
+
         if role == "user":
-            html = (
-                f"<div style='margin: 14px 0 14px auto; max-width: 78%; padding: 12px 16px; "
-                f"background: {c['primary']}12; border-radius: 14px 14px 4px 14px; "
-                f"color: {c['text']}; border: 1px solid {c['primary']}25;'>"
-                f"{self._markdown_to_html(content)}</div>"
+            bubble.setStyleSheet(
+                f"QFrame#chatBubbleUser {{ background-color: {_rgba(c['primary'], 0.07)}; "
+                f"border: 1px solid {_rgba(c['primary'], 0.15)}; "
+                f"border-radius: 14px 14px 4px 14px; }}"
+                f"QLabel#chatBubbleText {{ color: {c['text']}; }}"
             )
         else:
-            sources = self._extract_sources(content)
-            source_html = ""
-            if sources:
-                badges = " ".join(
-                    f"<span style='display: inline-block; background: {c['primary']}10; "
-                    f"color: {c['primary']}; padding: 2px 8px; border-radius: 4px; font-size: 11px; margin-right: 4px;'>"
-                    f"{s}</span>"
-                    for s in sources[:5]
-                )
-                source_html = f"<div style='margin-top: 8px;'>{badges}</div>"
-            html = (
-                f"<div style='margin: 14px 0; max-width: 82%; padding: 12px 16px; "
-                f"background: {c['surface']}; border-radius: 14px 14px 14px 4px; "
-                f"border: 1px solid {c['border']}; color: {c['text']}';'>"
-                f"{self._markdown_to_html(content)}"
-                f"{source_html}</div>"
+            bubble.setStyleSheet(
+                f"QFrame#chatBubbleAssistant {{ background-color: {c['surface']}; "
+                f"border: 1px solid {c['border']}; "
+                f"border-radius: 14px 14px 14px 4px; }}"
+                f"QLabel#chatBubbleText {{ color: {c['text']}; }}"
             )
-        self._chat_history.append(html)
-        scrollbar = self._chat_history.verticalScrollBar()
+
+        return bubble
+
+    def _append_chat_message(self, role: str, content: str) -> None:
+        self._chat_empty.setVisible(False)
+        bubble = self._create_bubble_widget(role, content)
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        if role == "user":
+            row.addStretch()
+            row.addWidget(bubble)
+        else:
+            row.addWidget(bubble)
+            row.addStretch()
+        index = self._chat_history_layout.count() - 1
+        self._chat_history_layout.insertLayout(index, row)
+        QTimer.singleShot(0, self._scroll_chat_to_bottom)
+
+    def _scroll_chat_to_bottom(self) -> None:
+        scrollbar = self._chat_history_scroll.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
 
     def _extract_sources(self, text: str) -> list[str]:
@@ -1438,39 +1531,42 @@ class KesselWindow(QMainWindow):
     def _handle_error(self, task: str) -> None:
         if task == "chat":
             self._remove_typing_indicator()
-            c = _DARK if self._dark_mode else _LIGHT
-            self._chat_history.append(
-                f"<div style='color: {c['error']}; margin: 10px 0;'>"
-                "<b>Error:</b> Could not generate a response.</div>"
-            )
+            self._append_chat_message("assistant", t("chat.error_response"))
 
     def _show_typing_indicator(self) -> None:
-        if self._typing_indicator is not None:
+        if self._typing_indicator_row is not None:
             return
-        self._typing_indicator = QLabel(t("chat.thinking"))
-        self._typing_indicator.setObjectName("typingIndicator")
+        self._chat_empty.setVisible(False)
         c = _DARK if self._dark_mode else _LIGHT
-        self._chat_history.append(
-            f"<div id='typing-indicator' style='margin: 10px 0; color: {c['textSubtle']}; font-style: italic;'>"
-            f"{t('chat.thinking')}</div>"
+        bubble = QFrame()
+        bubble.setMaximumWidth(700)
+        bubble.setStyleSheet(
+            f"QFrame {{ background-color: {c['surface']}; "
+            f"border: 1px solid {c['border']}; "
+            f"border-radius: 14px 14px 14px 4px; }}"
         )
-        scrollbar = self._chat_history.verticalScrollBar()
-        scrollbar.setValue(scrollbar.maximum())
+        layout = QVBoxLayout(bubble)
+        layout.setContentsMargins(12, 12, 12, 12)
+        label = QLabel(t("chat.thinking"))
+        label.setStyleSheet(f"color: {c['textSubtle']}; font-style: italic;")
+        layout.addWidget(label)
+
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        row.addWidget(bubble)
+        row.addStretch()
+        index = self._chat_history_layout.count() - 1
+        self._chat_history_layout.insertLayout(index, row)
+        self._typing_indicator_row = row
+        QTimer.singleShot(0, self._scroll_chat_to_bottom)
 
     def _remove_typing_indicator(self) -> None:
-        if self._typing_indicator is None:
+        if self._typing_indicator_row is None:
             return
-        html = self._chat_history.toHtml()
-        html = re.sub(
-            r"<div id='typing-indicator'[^>]*>.*?</div>",
-            "",
-            html,
-            flags=re.IGNORECASE | re.DOTALL,
-        )
-        self._chat_history.setHtml(html)
-        self._typing_indicator = None
-        scrollbar = self._chat_history.verticalScrollBar()
-        scrollbar.setValue(scrollbar.maximum())
+        self._clear_layout(self._typing_indicator_row)
+        self._chat_history_layout.removeItem(self._typing_indicator_row)
+        self._typing_indicator_row = None
+        self._scroll_chat_to_bottom()
 
     def _refresh_stats(self) -> None:
         self._run_worker("stats")
@@ -1569,7 +1665,7 @@ class KesselWindow(QMainWindow):
 
     def _on_clear_chat(self) -> None:
         clear_history()
-        self._chat_history.clear()
+        self._clear_chat_history()
         self._chat_empty.setVisible(True)
         self._show_toast(t("toast.history_cleared"), kind="info")
 
