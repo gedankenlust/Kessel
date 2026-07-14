@@ -1,4 +1,4 @@
-"""PySide6-Desktop-Oberfläche für Kessel — Skill-gestütztes Redesign."""
+"""PySide6 desktop UI for Kessel — clean, i18n-ready, icon-driven."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from typing import Any
 import markdown
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QKeySequence, QShortcut
+from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -34,6 +35,7 @@ from kessel.buckets import assign_buckets, list_buckets, refine_all_bucket_names
 from kessel.chat_history import clear_history, get_messages
 from kessel.config import get_settings
 from kessel.embeddings import EmbeddingClient, EmbeddingError
+from kessel.i18n import t
 from kessel.ingest import (
     ingest_directory,
     ingest_file,
@@ -45,80 +47,64 @@ from kessel.rag import ChatError, chat
 from kessel.search import search
 from kessel.store import DocumentStore
 
-# Design-System-Farben (Skill: knowledge management productivity local ai tool)
-# Dark-Mode-Adaptation der empfohlenen Teal/Orange-Palette.
-_DARK = {
-    "bg": "#090c0c",
-    "surface": "#0f1414",
-    "surfaceElevated": "#141b1b",
-    "surfaceHover": "#1a2322",
-    "primary": "#14b8a6",
-    "primaryHover": "#2dd4bf",
-    "secondary": "#0d9488",
-    "accent": "#f97316",
-    "accentHover": "#fb923c",
-    "text": "#f0fdfa",
-    "textMuted": "#99b3b0",
-    "textSubtle": "#6b8582",
-    "border": "#1c2625",
-    "borderFocus": "#14b8a6",
-    "error": "#ef4444",
-    "success": "#22c55e",
-    "shadow": "rgba(0, 0, 0, 0.45)",
-}
+_ICON_DIR = Path(__file__).parent / "icons"
 
+# Design tokens — minimal, high-contrast, calm. Light mode is default.
 _LIGHT = {
-    "bg": "#f7faf9",
+    "bg": "#fafafa",
     "surface": "#ffffff",
-    "surfaceElevated": "#f0fdfa",
-    "surfaceHover": "#e8f1f0",
-    "primary": "#0d9488",
-    "primaryHover": "#0f766e",
-    "secondary": "#14b8a6",
-    "accent": "#ea580c",
-    "accentHover": "#c2410c",
-    "text": "#134e4a",
-    "textMuted": "#3d6b66",
-    "textSubtle": "#6b8582",
-    "border": "#d1e7e4",
-    "borderFocus": "#0d9488",
+    "surfaceHover": "#f5f5f5",
+    "primary": "#2563eb",
+    "primaryHover": "#1d4ed8",
+    "accent": "#2563eb",
+    "accentHover": "#1d4ed8",
+    "text": "#171717",
+    "textMuted": "#525252",
+    "textSubtle": "#737373",
+    "border": "#e5e5e5",
+    "borderFocus": "#2563eb",
     "error": "#dc2626",
     "success": "#16a34a",
-    "shadow": "rgba(13, 148, 136, 0.08)",
+    "shadow": "rgba(0, 0, 0, 0.06)",
+}
+
+_DARK = {
+    "bg": "#0a0a0a",
+    "surface": "#141414",
+    "surfaceHover": "#1f1f1f",
+    "primary": "#60a5fa",
+    "primaryHover": "#93c5fd",
+    "accent": "#60a5fa",
+    "accentHover": "#93c5fd",
+    "text": "#f5f5f5",
+    "textMuted": "#a3a3a3",
+    "textSubtle": "#737373",
+    "border": "#262626",
+    "borderFocus": "#60a5fa",
+    "error": "#ef4444",
+    "success": "#22c55e",
+    "shadow": "rgba(0, 0, 0, 0.35)",
 }
 
 
 def _stylesheet(dark: bool) -> str:
     c = _DARK if dark else _LIGHT
     return f"""
-/* Kessel · Skill-guided Design System (Micro-interactions, Dark/Light) */
+* {{ outline: none; }}
 
-* {{
-    outline: none;
-}}
+QMainWindow {{ background-color: {c["bg"]}; }}
+QWidget {{ background-color: transparent; color: {c["text"]}; }}
 
-QMainWindow {{
-    background-color: {c["bg"]};
-}}
-
-QWidget {{
-    background-color: transparent;
-    color: {c["text"]};
-}}
-
-KesselWindow #mainContent {{
-    background-color: {c["bg"]};
-}}
+KesselWindow #mainContent {{ background-color: {c["bg"]}; }}
 
 KesselWindow #dropOverlay {{
-    background-color: {c["primary"]}15;
+    background-color: {c["primary"]}10;
     border: 2px dashed {c["primary"]};
     border-radius: 16px;
 }}
-
 KesselWindow #dropOverlay QLabel {{
     color: {c["primary"]};
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 700;
 }}
 
@@ -130,9 +116,9 @@ KesselWindow #sidebarFrame {{
 
 KesselWindow #sidebarTitle {{
     color: {c["text"]};
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 800;
-    letter-spacing: -0.6px;
+    letter-spacing: -0.5px;
 }}
 
 KesselWindow #sidebarSubtitle {{
@@ -148,9 +134,9 @@ QPushButton#navButton {{
     color: {c["textMuted"]};
     border: none;
     border-radius: 10px;
-    padding: 11px 16px;
+    padding: 10px 12px;
     font-weight: 600;
-    font-size: 14px;
+    font-size: 13px;
     text-align: left;
 }}
 
@@ -160,12 +146,24 @@ QPushButton#navButton:hover {{
 }}
 
 QPushButton#navButton:checked {{
-    background-color: {c["primary"]}15;
+    background-color: {c["primary"]}10;
     color: {c["primary"]};
 }}
 
 QPushButton#navButton:checked:hover {{
-    background-color: {c["primary"]}22;
+    background-color: {c["primary"]}18;
+}}
+
+QLabel#navIcon {{
+    color: inherit;
+    background-color: transparent;
+}}
+
+QLabel#navLabel {{
+    color: inherit;
+    background-color: transparent;
+    font-weight: 600;
+    font-size: 13px;
 }}
 
 /* Header */
@@ -176,9 +174,9 @@ KesselWindow #headerFrame {{
 
 KesselWindow #headerPageTitle {{
     color: {c["text"]};
-    font-size: 24px;
+    font-size: 22px;
     font-weight: 700;
-    letter-spacing: -0.5px;
+    letter-spacing: -0.4px;
 }}
 
 KesselWindow #headerPageSubtitle {{
@@ -194,41 +192,41 @@ QFrame#card {{
 }}
 
 QFrame#cardElevated {{
-    background-color: {c["surfaceElevated"]};
+    background-color: {c["surface"]};
     border: 1px solid {c["border"]};
     border-radius: 14px;
 }}
 
-QFrame#searchResultCard {{
-    background-color: {c["surface"]};
-    border: 1px solid {c["border"]};
-    border-radius: 12px;
-}}
-
-QFrame#searchResultCard:hover {{
-    border-color: {c["primary"]}40;
-    background-color: {c["surfaceHover"]};
-}}
-
-QFrame#bucketCard {{
-    background-color: {c["surface"]};
-    border: 1px solid {c["border"]};
-    border-radius: 12px;
-}}
-
-QFrame#bucketCard:hover {{
-    border-color: {c["primary"]}40;
-    background-color: {c["surfaceHover"]};
-}}
-
 QFrame#metricCard {{
-    background-color: {c["surfaceElevated"]};
+    background-color: {c["surface"]};
     border: 1px solid {c["border"]};
     border-radius: 12px;
+}}
+
+QFrame#resultCard {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["border"]};
+    border-radius: 12px;
+}}
+
+QFrame#resultCard:hover {{
+    border-color: {c["primary"]}40;
+    background-color: {c["surfaceHover"]};
+}}
+
+QFrame#topicCard {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["border"]};
+    border-radius: 12px;
+}}
+
+QFrame#topicCard:hover {{
+    border-color: {c["primary"]}40;
+    background-color: {c["surfaceHover"]};
 }}
 
 QFrame#badge {{
-    background-color: {c["primary"]}15;
+    background-color: {c["primary"]}10;
     color: {c["primary"]};
     border-radius: 6px;
     padding: 2px 8px;
@@ -242,47 +240,33 @@ QFrame#badgeSecondary {{
 }}
 
 QFrame#badgeAccent {{
-    background-color: {c["accent"]}15;
+    background-color: {c["accent"]}10;
     color: {c["accent"]};
     border-radius: 6px;
     padding: 2px 8px;
 }}
 
 QFrame#toast {{
-    background-color: {c["surfaceElevated"]};
+    background-color: {c["surface"]};
     border: 1px solid {c["border"]};
     border-radius: 10px;
 }}
 
 QFrame#toastSuccess {{
-    background-color: {c["success"]}12;
-    border: 1px solid {c["success"]}30;
+    background-color: {c["success"]}10;
+    border: 1px solid {c["success"]}25;
     border-radius: 10px;
 }}
 
 QFrame#toastError {{
-    background-color: {c["error"]}12;
-    border: 1px solid {c["error"]}30;
+    background-color: {c["error"]}10;
+    border: 1px solid {c["error"]}25;
     border-radius: 10px;
 }}
 
-QLabel#toastText {{
-    color: {c["text"]};
-    font-size: 13px;
-    font-weight: 600;
-}}
-
-QLabel#toastTextSuccess {{
-    color: {c["success"]};
-    font-size: 13px;
-    font-weight: 600;
-}}
-
-QLabel#toastTextError {{
-    color: {c["error"]};
-    font-size: 13px;
-    font-weight: 600;
-}}
+QLabel#toastText {{ color: {c["text"]}; font-size: 13px; font-weight: 600; }}
+QLabel#toastTextSuccess {{ color: {c["success"]}; font-size: 13px; font-weight: 600; }}
+QLabel#toastTextError {{ color: {c["error"]}; font-size: 13px; font-weight: 600; }}
 
 /* Buttons */
 QPushButton {{
@@ -295,29 +279,19 @@ QPushButton {{
     font-size: 13px;
 }}
 
-QPushButton:hover {{
-    background-color: {c["accentHover"]};
-}}
-
-QPushButton:pressed {{
-    background-color: {c["accent"]};
-}}
-
-QPushButton:disabled {{
-    background-color: {c["surfaceHover"]};
-    color: {c["textSubtle"]};
-}}
+QPushButton:hover {{ background-color: {c["accentHover"]}; }}
+QPushButton:pressed {{ background-color: {c["accent"]}; }}
+QPushButton:disabled {{ background-color: {c["surfaceHover"]}; color: {c["textSubtle"]}; }}
 
 QPushButton#secondary {{
     background-color: transparent;
     color: {c["primary"]};
-    border: 1.5px solid {c["primary"]}40;
+    border: 1.5px solid {c["border"]};
 }}
 
 QPushButton#secondary:hover {{
-    background-color: {c["primary"]}10;
+    background-color: {c["primary"]}08;
     border-color: {c["primary"]};
-    color: {c["primary"]};
 }}
 
 QPushButton#ghost {{
@@ -342,13 +316,11 @@ QPushButton#expandToggle {{
     text-align: left;
 }}
 
-QPushButton#expandToggle:hover {{
-    color: {c["primaryHover"]};
-}}
+QPushButton#expandToggle:hover {{ color: {c["primaryHover"]}; }}
 
 /* Inputs */
 QLineEdit, QTextEdit {{
-    background-color: {c["surfaceElevated"]};
+    background-color: {c["surface"]};
     border: 1px solid {c["border"]};
     border-radius: 10px;
     padding: 12px 14px;
@@ -364,56 +336,26 @@ QLineEdit::placeholder, QTextEdit::placeholder {{
     color: {c["textSubtle"]};
 }}
 
-QTextEdit {{
-    line-height: 1.6;
-}}
+QTextEdit {{ line-height: 1.6; }}
 
 QSpinBox {{
-    background-color: {c["surfaceElevated"]};
+    background-color: {c["surface"]};
     border: 1px solid {c["border"]};
     border-radius: 10px;
     padding: 10px 14px;
     color: {c["text"]};
 }}
 
-/* Lists */
-QListWidget {{
-    background-color: {c["surface"]};
-    border: 1px solid {c["border"]};
-    border-radius: 12px;
-    padding: 8px;
-}}
-
-QListWidget::item {{
-    padding: 14px;
-    border-radius: 8px;
-    color: {c["textMuted"]};
-    font-weight: 500;
-}}
-
-QListWidget::item:hover {{
-    background-color: {c["surfaceHover"]};
-}}
-
-QListWidget::item:selected {{
-    background-color: {c["primary"]}12;
-    color: {c["primary"]};
-}}
-
-/* Labels */
 QLabel {{ color: {c["textMuted"]}; }}
-QLabel#sectionLabel {{ color: {c["textSubtle"]}; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.9px; }}
-QLabel#hintLabel {{ color: {c["textSubtle"]}; font-size: 13px; line-height: 1.45; }}
+QLabel#hintLabel {{ color: {c["textSubtle"]}; font-size: 12px; line-height: 1.4; }}
 QLabel#statusLabel {{ color: {c["primary"]}; font-size: 13px; font-weight: 600; }}
-QLabel#emptyLabel {{ color: {c["textSubtle"]}; font-size: 15px; font-weight: 500; }}
-QLabel#emptyTitle {{ color: {c["text"]}; font-size: 18px; font-weight: 700; }}
+QLabel#emptyTitle {{ color: {c["text"]}; font-size: 17px; font-weight: 700; }}
 QLabel#emptySubtitle {{ color: {c["textMuted"]}; font-size: 13px; }}
-QLabel#metricValue {{ color: {c["text"]}; font-size: 32px; font-weight: 800; letter-spacing: -1px; }}
-QLabel#metricLabel {{ color: {c["textSubtle"]}; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }}
-QLabel#resultTitle {{ color: {c["text"]}; font-size: 14px; font-weight: 700; }}
+QLabel#metricValue {{ color: {c["text"]}; font-size: 28px; font-weight: 800; }}
+QLabel#metricLabel {{ color: {c["textSubtle"]}; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }}
 QLabel#resultPreview {{ color: {c["textMuted"]}; font-size: 13px; line-height: 1.5; }}
-QLabel#bucketName {{ color: {c["text"]}; font-size: 15px; font-weight: 700; }}
-QLabel#bucketCount {{ color: {c["textMuted"]}; font-size: 13px; }}
+QLabel#topicName {{ color: {c["text"]}; font-size: 15px; font-weight: 700; }}
+QLabel#topicCount {{ color: {c["textMuted"]}; font-size: 13px; }}
 QLabel#typingIndicator {{ color: {c["textSubtle"]}; font-style: italic; font-size: 14px; }}
 
 QDialog {{ background-color: {c["bg"]}; }}
@@ -432,28 +374,34 @@ QScrollArea {{ border: none; }}
 """
 
 
+def _icon(name: str, size: int = 20) -> QSvgWidget:
+    """Load an SVG icon from the bundled icon set."""
+    svg = QSvgWidget(str(_ICON_DIR / f"{name}.svg"))
+    svg.setFixedSize(size, size)
+    svg.setObjectName("navIcon")
+    return svg
+
+
 def _add_shadow(
-    widget: QWidget, blur: int = 24, color: tuple[int, int, int, int] = (0, 0, 0, 80)
+    widget: QWidget, blur: int = 20, color: tuple[int, int, int, int] = (0, 0, 0, 40)
 ) -> None:
-    """Fügt einem Widget einen weichen Drop-Shadow hinzu."""
     effect = QGraphicsDropShadowEffect(widget)
     effect.setBlurRadius(blur)
     effect.setColor(QColor(*color))
-    effect.setOffset(0, 6)
+    effect.setOffset(0, 4)
     widget.setGraphicsEffect(effect)
 
 
 class Toast(QWidget):
-    """Kurze, automatisch ausblendende Statusmeldung."""
+    """Short auto-dismissing status message."""
 
     def __init__(
         self, parent: QWidget, message: str, kind: str = "info", duration_ms: int = 3000
     ) -> None:
         super().__init__(parent)
         self.setObjectName(f"toast{kind.capitalize()}")
-
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(14, 10, 14, 10)
+        layout.setContentsMargins(14, 10, 10, 10)
         layout.setSpacing(10)
 
         self._label = QLabel(message)
@@ -464,21 +412,19 @@ class Toast(QWidget):
         close_btn = QPushButton("×")
         close_btn.setObjectName("ghost")
         close_btn.setFixedSize(24, 24)
-        close_btn.setToolTip("Schließen")
+        close_btn.setToolTip("Close")
         close_btn.clicked.connect(self.hide)
         layout.addWidget(close_btn)
 
-        _add_shadow(self, blur=20, color=(0, 0, 0, 60))
-
-        self.setMaximumWidth(380)
+        _add_shadow(self, blur=16, color=(0, 0, 0, 50))
+        self.setMaximumWidth(360)
         self.adjustSize()
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
 
         QTimer.singleShot(duration_ms, self._fade_out)
 
     def _fade_out(self) -> None:
         self._animation = QPropertyAnimation(self, b"windowOpacity")
-        self._animation.setDuration(250)
+        self._animation.setDuration(200)
         self._animation.setStartValue(1.0)
         self._animation.setEndValue(0.0)
         self._animation.setEasingCurve(QEasingCurve.Type.InOutQuad)
@@ -487,7 +433,7 @@ class Toast(QWidget):
 
 
 class Worker(QThread):
-    """Hintergrund-Worker für blockierende Operationen."""
+    """Background worker for blocking operations."""
 
     finished = Signal(object)
     error = Signal(str)
@@ -506,7 +452,7 @@ class Worker(QThread):
         except (EmbeddingError, ChatError) as exc:
             self.error.emit(str(exc))
         except Exception as exc:
-            self.error.emit(f"Unerwarteter Fehler: {exc}")
+            self.error.emit(f"Unexpected error: {exc}")
 
     def _execute(self) -> Any:
         if self.task == "add":
@@ -561,14 +507,17 @@ class Worker(QThread):
 
 
 class SettingsDialog(QDialog):
-    """Dialog für Kessel-Einstellungen."""
+    """Kessel settings dialog."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Einstellungen")
-        self.setMinimumWidth(480)
-
+        self.setWindowTitle(t("settings.title"))
+        self.setMinimumWidth(460)
         self._settings = get_settings()
+        self._ollama_url_input: QLineEdit
+        self._embedding_model_input: QLineEdit
+        self._chat_model_input: QLineEdit
+        self._chunk_input: QSpinBox
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -578,58 +527,44 @@ class SettingsDialog(QDialog):
 
         card = QFrame()
         card.setObjectName("cardElevated")
-        _add_shadow(card, blur=32, color=(0, 0, 0, 100))
+        _add_shadow(card, blur=24, color=(0, 0, 0, 60))
         form = QVBoxLayout(card)
         form.setContentsMargins(20, 20, 20, 20)
-        form.setSpacing(16)
+        form.setSpacing(14)
 
-        url_label = QLabel("Ollama-URL")
-        url_label.setObjectName("sectionLabel")
-        form.addWidget(url_label)
-        self._url_input = QLineEdit(self._settings.ollama_url)
-        self._url_input.setToolTip("URL des lokal laufenden Ollama-Servers")
-        form.addWidget(self._url_input)
+        fields = [
+            ("settings.ollama_url", self._settings.ollama_url, "ollama_url"),
+            ("settings.embedding_model", self._settings.embedding_model, "embedding_model"),
+            ("settings.chat_model", self._settings.chat_model, "chat_model"),
+        ]
+        for label_key, value, attr in fields:
+            label = QLabel(t(label_key))
+            label.setObjectName("hintLabel")
+            form.addWidget(label)
+            line = QLineEdit(value)
+            setattr(self, f"_{attr}_input", line)
+            form.addWidget(line)
 
-        emb_label = QLabel("Embedding-Modell")
-        emb_label.setObjectName("sectionLabel")
-        form.addWidget(emb_label)
-        self._emb_input = QLineEdit(self._settings.embedding_model)
-        self._emb_input.setToolTip("Modell für Einbettungen")
-        form.addWidget(self._emb_input)
-
-        chat_label = QLabel("Chat-Modell")
-        chat_label.setObjectName("sectionLabel")
-        form.addWidget(chat_label)
-        self._chat_input = QLineEdit(self._settings.chat_model)
-        self._chat_input.setToolTip("Modell für Antworten im Chat")
-        form.addWidget(self._chat_input)
-
-        chunk_label = QLabel("Chunk-Größe")
-        chunk_label.setObjectName("sectionLabel")
+        chunk_label = QLabel(t("settings.chunk_size"))
+        chunk_label.setObjectName("hintLabel")
         form.addWidget(chunk_label)
         self._chunk_input = QSpinBox()
         self._chunk_input.setRange(128, 2048)
         self._chunk_input.setSingleStep(64)
         self._chunk_input.setValue(self._settings.chunk_size)
-        self._chunk_input.setToolTip("Größe der Text-Blöcke")
         form.addWidget(self._chunk_input)
 
         layout.addWidget(card)
 
         buttons = QHBoxLayout()
         buttons.addStretch()
-
-        cancel_btn = QPushButton("Abbrechen")
+        cancel_btn = QPushButton(t("settings.cancel"))
         cancel_btn.setObjectName("secondary")
-        cancel_btn.setToolTip("Änderungen verwerfen (Esc)")
         cancel_btn.clicked.connect(self.reject)
         buttons.addWidget(cancel_btn)
-
-        save_btn = QPushButton("Speichern")
-        save_btn.setToolTip("Einstellungen in .env speichern")
+        save_btn = QPushButton(t("settings.save"))
         save_btn.clicked.connect(self._save)
         buttons.addWidget(save_btn)
-
         layout.addLayout(buttons)
 
         self._esc_shortcut = QShortcut(QKeySequence("Esc"), self)
@@ -645,13 +580,13 @@ class SettingsDialog(QDialog):
                 lines = env_path.read_text(encoding="utf-8").splitlines()
 
             updates = {
-                "KESSEL_OLLAMA_URL": self._url_input.text().strip(),
-                "KESSEL_EMBEDDING_MODEL": self._emb_input.text().strip(),
-                "KESSEL_CHAT_MODEL": self._chat_input.text().strip(),
+                "KESSEL_OLLAMA_URL": self._ollama_url_input.text().strip(),
+                "KESSEL_EMBEDDING_MODEL": self._embedding_model_input.text().strip(),
+                "KESSEL_CHAT_MODEL": self._chat_model_input.text().strip(),
                 "KESSEL_CHUNK_SIZE": str(self._chunk_input.value()),
             }
 
-            existing = {}
+            existing: dict[str, int] = {}
             for i, line in enumerate(lines):
                 if "=" in line and not line.strip().startswith("#"):
                     key, _ = line.split("=", 1)
@@ -665,35 +600,32 @@ class SettingsDialog(QDialog):
                     lines.append(line)
 
             env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
             for key, value in updates.items():
                 os.environ[key] = value
 
             self.accept()
         except Exception as exc:
-            QMessageBox.critical(
-                self, "Fehler", f"Einstellungen konnten nicht gespeichert werden: {exc}"
-            )
+            QMessageBox.critical(self, "Error", f"Could not save settings: {exc}")
 
 
 class KesselWindow(QMainWindow):
-    """Hauptfenster der Kessel-Desktop-App."""
+    """Main window of the Kessel desktop app."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("Kessel")
-        self.setMinimumSize(1120, 760)
-        self.resize(1280, 820)
+        self.setWindowTitle(t("app.title"))
+        self.setMinimumSize(1080, 720)
+        self.resize(1240, 800)
 
         self._active_workers: list[Worker] = []
         self._nav_buttons: list[QPushButton] = []
         self._pages: dict[str, QWidget] = {}
-        self._dark_mode = True
-        self._buckets_data: dict[str, int] = {}
+        self._dark_mode = False
+        self._topics_data: dict[str, int] = {}
         self._search_result_data: list[Any] = []
         self._typing_indicator: QLabel | None = None
 
-        # Forward declarations for mypy; populated by _build_* methods.
+        # Forward declarations for mypy.
         self._url_input: QLineEdit
         self._add_text: QTextEdit
         self._add_btn: QPushButton
@@ -712,12 +644,12 @@ class KesselWindow(QMainWindow):
         self._search_empty: QWidget
         self._search_scroll: QScrollArea
         self._search_results_layout: QVBoxLayout
-        self._buckets_empty: QWidget
-        self._buckets_scroll: QScrollArea
-        self._buckets_layout: QVBoxLayout
-        self._bucket_filter: QLineEdit
-        self._stat_chunks_value: QLabel
-        self._stat_buckets_value: QLabel
+        self._topics_empty: QWidget
+        self._topics_scroll: QScrollArea
+        self._topics_layout: QVBoxLayout
+        self._topic_filter: QLineEdit
+        self._stat_entries_value: QLabel
+        self._stat_topics_value: QLabel
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -749,27 +681,22 @@ class KesselWindow(QMainWindow):
         frame.setObjectName("dropOverlay")
         layout = QVBoxLayout(frame)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        label = QLabel("Dateien hier fallen lassen")
+        label = QLabel(t("drop.here"))
         label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(label)
         return frame
 
     def _setup_shortcuts(self) -> None:
-        page_shortcuts = [
+        for seq, page in [
             ("Ctrl+1", "add"),
             ("Ctrl+2", "search"),
-            ("Ctrl+3", "buckets"),
+            ("Ctrl+3", "topics"),
             ("Ctrl+4", "chat"),
-        ]
-        for seq, page in page_shortcuts:
+        ]:
             shortcut = QShortcut(QKeySequence(seq), self)
             shortcut.activated.connect(lambda p=page: self._select_page(p))
-
-        open_shortcut = QShortcut(QKeySequence("Ctrl+O"), self)
-        open_shortcut.activated.connect(self._on_ingest_file)
-
-        url_shortcut = QShortcut(QKeySequence("Ctrl+Shift+O"), self)
-        url_shortcut.activated.connect(self._focus_url_input)
+        QShortcut(QKeySequence("Ctrl+O"), self).activated.connect(self._on_ingest_file)
+        QShortcut(QKeySequence("Ctrl+Shift+O"), self).activated.connect(self._focus_url_input)
 
     def _focus_url_input(self) -> None:
         self._select_page("add")
@@ -785,57 +712,83 @@ class KesselWindow(QMainWindow):
         toast.move(x, y)
         toast.show()
 
-    def _build_nav_button(self, key: str, label: str, tooltip: str) -> QPushButton:
-        btn = QPushButton(label)
+    def _build_nav_button(self, key: str, icon_name: str, label: str, tooltip: str) -> QPushButton:
+        btn = QPushButton()
         btn.setObjectName("navButton")
         btn.setCheckable(True)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.setToolTip(tooltip)
         btn.setProperty("page_key", key)
         btn.clicked.connect(lambda checked=False, k=key: self._select_page(k))
+
+        layout = QHBoxLayout(btn)
+        layout.setContentsMargins(10, 0, 12, 0)
+        layout.setSpacing(10)
+        svg = _icon(icon_name, 18)
+        svg.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        text = QLabel(label)
+        text.setObjectName("navLabel")
+        text.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        layout.addWidget(svg)
+        layout.addWidget(text)
+        layout.addStretch()
+
         self._nav_buttons.append(btn)
         return btn
 
     def _build_sidebar(self) -> QFrame:
         frame = QFrame()
         frame.setObjectName("sidebarFrame")
-        frame.setFixedWidth(220)
+        frame.setFixedWidth(210)
 
         layout = QVBoxLayout(frame)
-        layout.setContentsMargins(14, 24, 14, 24)
+        layout.setContentsMargins(12, 22, 12, 22)
         layout.setSpacing(4)
 
-        title = QLabel("Kessel")
+        title = QLabel(t("app.title"))
         title.setObjectName("sidebarTitle")
-        subtitle = QLabel("Lokaler Wissens-Topf")
+        subtitle = QLabel(t("app.tagline"))
         subtitle.setObjectName("sidebarSubtitle")
-
         layout.addWidget(title)
         layout.addWidget(subtitle)
-        layout.addSpacing(40)
+        layout.addSpacing(32)
 
         nav_items = [
-            ("add", "Hinzufügen", "Text, Dateien oder URLs hinzufügen (Ctrl+1)"),
-            ("search", "Suche", "Semantische Suche (Ctrl+2)"),
-            ("buckets", "Buckets", "Automatisch erkannte Themen (Ctrl+3)"),
-            ("chat", "Chat", "Mit deinem Wissen chatten (Ctrl+4)"),
+            ("add", "add", t("nav.add"), t("nav.add") + " (Ctrl+1)"),
+            ("search", "search", t("nav.search"), t("nav.search") + " (Ctrl+2)"),
+            ("topics", "topics", t("nav.topics"), t("nav.topics") + " (Ctrl+3)"),
+            ("chat", "chat", t("nav.chat"), t("nav.chat") + " (Ctrl+4)"),
         ]
-
-        for key, label, tooltip in nav_items:
-            layout.addWidget(self._build_nav_button(key, label, tooltip))
+        for key, icon, label, tooltip in nav_items:
+            layout.addWidget(self._build_nav_button(key, icon, label, tooltip))
 
         layout.addStretch()
 
-        self._theme_btn = QPushButton("Dunkles Design")
+        self._theme_btn = QPushButton()
         self._theme_btn.setObjectName("navButton")
         self._theme_btn.setCheckable(True)
-        self._theme_btn.setChecked(True)
+        self._theme_btn.setChecked(self._dark_mode)
         self._theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._theme_btn.setToolTip("Zwischen hellem und dunklem Design wechseln")
+        self._theme_btn.setToolTip("Toggle dark mode")
         self._theme_btn.clicked.connect(self._toggle_theme)
+        theme_layout = QHBoxLayout(self._theme_btn)
+        theme_layout.setContentsMargins(10, 0, 12, 0)
+        theme_layout.setSpacing(10)
+        self._theme_icon = _icon("sun" if not self._dark_mode else "moon", 18)
+        self._theme_icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._theme_label = QLabel(
+            t("nav.light_mode") if not self._dark_mode else t("nav.dark_mode")
+        )
+        self._theme_label.setObjectName("navLabel")
+        self._theme_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        theme_layout.addWidget(self._theme_icon)
+        theme_layout.addWidget(self._theme_label)
+        theme_layout.addStretch()
         layout.addWidget(self._theme_btn)
 
-        settings_btn = self._build_nav_button("settings", "Einstellungen", "Einstellungen öffnen")
+        settings_btn = self._build_nav_button(
+            "settings", "settings", t("nav.settings"), t("nav.settings")
+        )
         settings_btn.setCheckable(False)
         settings_btn.clicked.disconnect()
         settings_btn.clicked.connect(self._open_settings)
@@ -846,7 +799,8 @@ class KesselWindow(QMainWindow):
     def _toggle_theme(self) -> None:
         self._dark_mode = not self._dark_mode
         self._theme_btn.setChecked(self._dark_mode)
-        self._theme_btn.setText("Dunkles Design" if self._dark_mode else "Helles Design")
+        self._theme_icon.load(str(_ICON_DIR / ("moon.svg" if self._dark_mode else "sun.svg")))
+        self._theme_label.setText(t("nav.dark_mode") if self._dark_mode else t("nav.light_mode"))
         app = QApplication.instance()
         if isinstance(app, QApplication):
             app.setStyleSheet(_stylesheet(self._dark_mode))
@@ -857,55 +811,48 @@ class KesselWindow(QMainWindow):
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-
         layout.addWidget(self._build_header())
 
         self._stack = QStackedWidget()
         self._stack.setContentsMargins(0, 0, 0, 0)
-
         self._pages["add"] = self._build_add_page()
         self._pages["search"] = self._build_search_page()
-        self._pages["buckets"] = self._build_buckets_page()
+        self._pages["topics"] = self._build_topics_page()
         self._pages["chat"] = self._build_chat_page()
-
         for page in self._pages.values():
             self._stack.addWidget(page)
-
         layout.addWidget(self._stack, 1)
         return widget
 
     def _build_header(self) -> QFrame:
         frame = QFrame()
         frame.setObjectName("headerFrame")
-        frame.setFixedHeight(76)
-
+        frame.setFixedHeight(72)
         layout = QHBoxLayout(frame)
-        layout.setContentsMargins(32, 0, 32, 0)
+        layout.setContentsMargins(28, 0, 28, 0)
         layout.setSpacing(16)
 
-        self._page_title = QLabel("Hinzufügen")
+        self._page_title = QLabel(t("header.add"))
         self._page_title.setObjectName("headerPageTitle")
-        self._page_subtitle = QLabel("Texte, Dateien oder Webseiten in den Kessel werfen")
+        self._page_subtitle = QLabel(t("header.add_sub"))
         self._page_subtitle.setObjectName("headerPageSubtitle")
 
         titles = QVBoxLayout()
-        titles.setSpacing(2)
+        titles.setSpacing(0)
         titles.addStretch()
         titles.addWidget(self._page_title)
         titles.addWidget(self._page_subtitle)
         titles.addStretch()
-
         layout.addLayout(titles)
         layout.addStretch()
-
         return frame
 
     def _select_page(self, key: str) -> None:
         titles = {
-            "add": ("Hinzufügen", "Texte, Dateien oder Webseiten in den Kessel werfen"),
-            "search": ("Suche", "Finde Inhalte nach Bedeutung"),
-            "buckets": ("Buckets", "Automatisch erkannte Themen-Eimer"),
-            "chat": ("Chat", "Frage deinen gespeicherten Wissensbestand"),
+            "add": (t("header.add"), t("header.add_sub")),
+            "search": (t("header.search"), t("header.search_sub")),
+            "topics": (t("header.topics"), t("header.topics_sub")),
+            "chat": (t("header.chat"), t("header.chat_sub")),
         }
         title, subtitle = titles[key]
         self._page_title.setText(title)
@@ -920,8 +867,8 @@ class KesselWindow(QMainWindow):
             if btn.property("page_key") == key:
                 btn.setChecked(True)
 
-        if key == "buckets":
-            self._on_refresh_buckets()
+        if key == "topics":
+            self._on_refresh_topics()
 
     def _wrap_card(self, elevated: bool = False) -> QFrame:
         card = QFrame()
@@ -938,7 +885,7 @@ class KesselWindow(QMainWindow):
         widget = QWidget()
         layout = QVBoxLayout(widget)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.setSpacing(12)
+        layout.setSpacing(10)
 
         title_label = QLabel(title)
         title_label.setObjectName("emptyTitle")
@@ -952,7 +899,7 @@ class KesselWindow(QMainWindow):
         layout.addWidget(subtitle_label)
 
         if cta_text and cta_callback:
-            layout.addSpacing(8)
+            layout.addSpacing(6)
             cta_btn = QPushButton(cta_text)
             cta_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             cta_btn.clicked.connect(cta_callback)
@@ -963,113 +910,75 @@ class KesselWindow(QMainWindow):
     def _build_add_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(32, 28, 32, 28)
-        layout.setSpacing(24)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(20)
 
-        # Stats row
         stats = QHBoxLayout()
-        stats.setSpacing(16)
-        self._stat_chunks, self._stat_chunks_value = self._build_metric("Chunks", "—")
-        self._stat_buckets, self._stat_buckets_value = self._build_metric("Buckets", "—")
-        stats.addWidget(self._stat_chunks)
-        stats.addWidget(self._stat_buckets)
+        stats.setSpacing(14)
+        self._stat_entries, self._stat_entries_value = self._build_metric(t("metric.entries"), "—")
+        self._stat_topics, self._stat_topics_value = self._build_metric(t("metric.topics"), "—")
+        stats.addWidget(self._stat_entries)
+        stats.addWidget(self._stat_topics)
         stats.addStretch()
         layout.addLayout(stats)
 
         self._add_welcome = self._build_empty_state(
-            title="Dein Kessel ist noch leer",
-            subtitle="Wirf Texte, Dateien oder URLs hinein. Kessel merkt sich alles und sortiert es automatisch.",
-            cta_text="Ersten Text hinzufügen",
+            title=t("topics.empty_title"),
+            subtitle=t("topics.empty_sub"),
+            cta_text=t("topics.add_content"),
             cta_callback=lambda: self._add_text.setFocus(),
         )
         self._add_welcome.setVisible(False)
         layout.addWidget(self._add_welcome)
 
-        # Text input
         self._text_card = self._wrap_card(elevated=True)
         card_layout = QVBoxLayout(self._text_card)
-        card_layout.setContentsMargins(22, 22, 22, 22)
-        card_layout.setSpacing(14)
-
-        label = QLabel("Text hinzufügen")
-        label.setObjectName("sectionLabel")
-        card_layout.addWidget(label)
+        card_layout.setContentsMargins(18, 18, 18, 18)
+        card_layout.setSpacing(12)
 
         self._add_text = QTextEdit()
-        self._add_text.setPlaceholderText(
-            "Gedanken, Notizen, Zitate oder Textausschnitte hier einfügen..."
-        )
-        self._add_text.setMinimumHeight(160)
-        self._add_text.setToolTip("Text eingeben und speichern")
+        self._add_text.setPlaceholderText(t("add.placeholder"))
+        self._add_text.setMinimumHeight(140)
         card_layout.addWidget(self._add_text)
 
-        add_btn = QPushButton("In Kessel speichern")
+        add_btn = QPushButton(t("add.save"))
         add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        add_btn.setToolTip("Text speichern")
         add_btn.clicked.connect(self._on_add_text)
         card_layout.addWidget(add_btn, alignment=Qt.AlignmentFlag.AlignLeft)
         self._add_btn = add_btn
 
         layout.addWidget(self._text_card)
 
-        # URL import
         url_card = self._wrap_card()
-        url_layout = QVBoxLayout(url_card)
-        url_layout.setContentsMargins(22, 22, 22, 22)
-        url_layout.setSpacing(14)
-
-        url_label = QLabel("Webseite importieren")
-        url_label.setObjectName("sectionLabel")
-        url_layout.addWidget(url_label)
-
-        url_hint = QLabel("Füge eine URL ein, um den Inhalt einer Webseite zu speichern.")
-        url_hint.setObjectName("hintLabel")
-        url_layout.addWidget(url_hint)
-
-        url_input_layout = QHBoxLayout()
-        url_input_layout.setSpacing(12)
+        url_layout = QHBoxLayout(url_card)
+        url_layout.setContentsMargins(16, 12, 16, 12)
+        url_layout.setSpacing(12)
         self._url_input = QLineEdit()
-        self._url_input.setPlaceholderText("https://example.com/artikel")
-        self._url_input.setToolTip("URL eingeben und mit Enter importieren")
+        self._url_input.setPlaceholderText(t("url.placeholder"))
         self._url_input.returnPressed.connect(self._on_ingest_url)
-        url_input_layout.addWidget(self._url_input, 1)
-
-        url_btn = QPushButton("Importieren")
+        url_layout.addWidget(self._url_input, 1)
+        url_btn = QPushButton(t("url.import"))
         url_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        url_btn.setToolTip("Webseite importieren")
         url_btn.clicked.connect(self._on_ingest_url)
-        url_input_layout.addWidget(url_btn)
+        url_layout.addWidget(url_btn)
         self._url_btn = url_btn
-
-        url_layout.addLayout(url_input_layout)
-
         layout.addWidget(url_card)
 
-        # File import
         file_card = self._wrap_card()
-        file_layout = QVBoxLayout(file_card)
-        file_layout.setContentsMargins(22, 22, 22, 22)
-        file_layout.setSpacing(14)
-
-        file_label = QLabel("Datei oder Ordner importieren")
-        file_label.setObjectName("sectionLabel")
-        file_layout.addWidget(file_label)
-
-        hint = QLabel(
-            "Unterstützt werden Markdown, Text, Code, PDF, Word und CSV. "
-            "Du kannst auch Dateien direkt auf das Fenster ziehen."
-        )
-        hint.setObjectName("hintLabel")
-        file_layout.addWidget(hint)
-
-        file_btn = QPushButton("Datei oder Ordner auswählen")
+        file_layout = QHBoxLayout(file_card)
+        file_layout.setContentsMargins(16, 12, 16, 12)
+        file_layout.setSpacing(12)
+        file_icon = _icon("document", 20)
+        file_layout.addWidget(file_icon)
+        file_hint = QLabel(t("file.hint"))
+        file_hint.setObjectName("hintLabel")
+        file_layout.addWidget(file_hint, 1)
+        file_btn = QPushButton(t("file.choose"))
         file_btn.setObjectName("secondary")
         file_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        file_btn.setToolTip("Datei oder Ordner importieren (Ctrl+O)")
         file_btn.clicked.connect(self._on_ingest_file)
-        file_layout.addWidget(file_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+        file_layout.addWidget(file_btn)
         self._file_btn = file_btn
-
         layout.addWidget(file_card)
 
         self._add_status = QLabel("")
@@ -1084,7 +993,7 @@ class KesselWindow(QMainWindow):
         card = QFrame()
         card.setObjectName("metricCard")
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(4)
 
         value_label = QLabel(value)
@@ -1100,30 +1009,27 @@ class KesselWindow(QMainWindow):
     def _build_search_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(32, 28, 32, 28)
+        layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(20)
 
         search_card = self._wrap_card(elevated=True)
         search_layout = QHBoxLayout(search_card)
-        search_layout.setContentsMargins(18, 18, 18, 18)
-        search_layout.setSpacing(14)
+        search_layout.setContentsMargins(14, 12, 14, 12)
+        search_layout.setSpacing(10)
 
         self._search_input = QLineEdit()
-        self._search_input.setPlaceholderText("Nach Bedeutung suchen...")
-        self._search_input.setToolTip("Suchbegriff eingeben und mit Enter suchen")
+        self._search_input.setPlaceholderText(t("search.placeholder"))
         self._search_input.returnPressed.connect(self._on_search)
         search_layout.addWidget(self._search_input, 1)
 
         self._search_bucket = QLineEdit()
-        self._search_bucket.setPlaceholderText("Bucket filtern")
-        self._search_bucket.setFixedWidth(180)
-        self._search_bucket.setToolTip("Optional auf ein Bucket eingrenzen")
+        self._search_bucket.setPlaceholderText(t("search.filter_topics"))
+        self._search_bucket.setFixedWidth(160)
         self._search_bucket.returnPressed.connect(self._on_search)
         search_layout.addWidget(self._search_bucket)
 
-        search_btn = QPushButton("Suchen")
+        search_btn = QPushButton(t("search.button"))
         search_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        search_btn.setToolTip("Suche starten")
         search_btn.clicked.connect(self._on_search)
         search_layout.addWidget(search_btn)
         self._search_btn = search_btn
@@ -1139,124 +1045,110 @@ class KesselWindow(QMainWindow):
         self._search_container = QWidget()
         self._search_results_layout = QVBoxLayout(self._search_container)
         self._search_results_layout.setContentsMargins(0, 0, 0, 0)
-        self._search_results_layout.setSpacing(12)
+        self._search_results_layout.setSpacing(10)
         self._search_results_layout.addStretch()
         self._search_scroll.setWidget(self._search_container)
         layout.addWidget(self._search_scroll, 1)
 
         self._search_empty = self._build_empty_state(
-            title="Noch keine Suche",
-            subtitle="Gib oben einen Begriff ein. Kessel sucht nach Bedeutung, nicht nur nach Wörtern.",
+            title=t("search.empty_title"),
+            subtitle=t("search.empty_sub"),
         )
         layout.addWidget(self._search_empty, 1)
 
         self._search_scroll.hide()
         return page
 
-    def _build_buckets_page(self) -> QWidget:
+    def _build_topics_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(32, 28, 32, 28)
+        layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(20)
 
         header = QHBoxLayout()
+        self._topic_filter = QLineEdit()
+        self._topic_filter.setPlaceholderText(t("topics.placeholder"))
+        self._topic_filter.textChanged.connect(self._on_filter_topics)
+        header.addWidget(self._topic_filter, 1)
+        header.addSpacing(10)
 
-        self._bucket_filter = QLineEdit()
-        self._bucket_filter.setPlaceholderText("Buckets filtern...")
-        self._bucket_filter.setToolTip("Buckets nach Name filtern")
-        self._bucket_filter.textChanged.connect(self._on_filter_buckets)
-        header.addWidget(self._bucket_filter, 1)
-        header.addSpacing(12)
-
-        refine_btn = QPushButton("Mit KI verfeinern")
+        refine_btn = QPushButton(t("topics.refine"))
         refine_btn.setObjectName("secondary")
         refine_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        refine_btn.setToolTip("Bucket-Namen mit KI verbessern")
-        refine_btn.clicked.connect(self._on_refine_buckets)
+        refine_btn.clicked.connect(self._on_refine_topics)
         header.addWidget(refine_btn)
         self._refine_btn = refine_btn
 
-        refresh_btn = QPushButton("Aktualisieren")
+        refresh_btn = QPushButton(t("topics.refresh"))
         refresh_btn.setObjectName("secondary")
         refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        refresh_btn.setToolTip("Bucket-Liste neu laden")
-        refresh_btn.clicked.connect(self._on_refresh_buckets)
+        refresh_btn.clicked.connect(self._on_refresh_topics)
         header.addWidget(refresh_btn)
-
         layout.addLayout(header)
 
-        self._buckets_scroll = QScrollArea()
-        self._buckets_scroll.setWidgetResizable(True)
-        self._buckets_container = QWidget()
-        self._buckets_layout = QVBoxLayout(self._buckets_container)
-        self._buckets_layout.setContentsMargins(0, 0, 0, 0)
-        self._buckets_layout.setSpacing(12)
-        self._buckets_layout.addStretch()
-        self._buckets_scroll.setWidget(self._buckets_container)
-        layout.addWidget(self._buckets_scroll, 1)
+        self._topics_scroll = QScrollArea()
+        self._topics_scroll.setWidgetResizable(True)
+        self._topics_container = QWidget()
+        self._topics_layout = QVBoxLayout(self._topics_container)
+        self._topics_layout.setContentsMargins(0, 0, 0, 0)
+        self._topics_layout.setSpacing(10)
+        self._topics_layout.addStretch()
+        self._topics_scroll.setWidget(self._topics_container)
+        layout.addWidget(self._topics_scroll, 1)
 
-        self._buckets_empty = self._build_empty_state(
-            title="Noch keine Buckets",
-            subtitle="Füge Texte, Dateien oder URLs hinzu. Kessel gruppiert sie automatisch in Themen-Eimer.",
-            cta_text="Inhalt hinzufügen",
+        self._topics_empty = self._build_empty_state(
+            title=t("topics.empty_title"),
+            subtitle=t("topics.empty_sub"),
+            cta_text=t("topics.add_content"),
             cta_callback=lambda: self._select_page("add"),
         )
-        layout.addWidget(self._buckets_empty, 1)
+        layout.addWidget(self._topics_empty, 1)
 
-        self._buckets_scroll.hide()
+        self._topics_scroll.hide()
         return page
 
     def _build_chat_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(32, 28, 32, 28)
-        layout.setSpacing(20)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(18)
 
         history_card = self._wrap_card(elevated=True)
         history_layout = QVBoxLayout(history_card)
-        history_layout.setContentsMargins(18, 18, 18, 18)
+        history_layout.setContentsMargins(14, 14, 14, 14)
 
         self._chat_history = QTextEdit()
         self._chat_history.setReadOnly(True)
-        self._chat_history.setPlaceholderText(
-            "Hier erscheint der Chat-Verlauf. Stelle eine Frage zu deinem Kessel-Wissen."
-        )
-        self._chat_history.setMinimumHeight(400)
+        self._chat_history.setPlaceholderText(t("chat.empty_sub"))
+        self._chat_history.setMinimumHeight(360)
         history_layout.addWidget(self._chat_history)
-
         layout.addWidget(history_card, 1)
 
         input_layout = QHBoxLayout()
-        input_layout.setSpacing(14)
-
+        input_layout.setSpacing(12)
         self._chat_input = QTextEdit()
-        self._chat_input.setPlaceholderText(
-            "Frage an den Kessel... (Enter sendet, Shift+Enter neue Zeile)"
-        )
-        self._chat_input.setMaximumHeight(120)
-        self._chat_input.setToolTip("Enter sendet, Shift+Enter erzeugt Zeilenumbruch")
+        self._chat_input.setPlaceholderText(t("chat.placeholder"))
+        self._chat_input.setMaximumHeight(100)
         self._chat_input.installEventFilter(self)
         input_layout.addWidget(self._chat_input, 1)
 
-        send_btn = QPushButton("Senden")
+        send_btn = QPushButton(t("chat.send"))
         send_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        send_btn.setToolTip("Frage absenden")
         send_btn.clicked.connect(self._on_chat)
         input_layout.addWidget(send_btn)
         self._send_btn = send_btn
 
         layout.addLayout(input_layout)
 
-        clear_btn = QPushButton("Verlauf löschen")
+        clear_btn = QPushButton(t("chat.clear"))
         clear_btn.setObjectName("ghost")
         clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        clear_btn.setToolTip("Chat-Verlauf löschen")
         clear_btn.clicked.connect(self._on_clear_chat)
         layout.addWidget(clear_btn, alignment=Qt.AlignmentFlag.AlignLeft)
 
         self._chat_empty = self._build_empty_state(
-            title="Noch keine Fragen",
-            subtitle="Stelle eine Frage zu deinem gespeicherten Wissen. Kessel beantwortet sie auf Basis deiner Inhalte.",
+            title=t("chat.empty_title"),
+            subtitle=t("chat.empty_sub"),
         )
         self._chat_empty.setVisible(False)
         layout.addWidget(self._chat_empty)
@@ -1280,13 +1172,12 @@ class KesselWindow(QMainWindow):
         self._chat_empty.setVisible(len(messages) == 0)
 
     def _append_chat_message(self, role: str, content: str) -> None:
-        primary = _DARK["primary"] if self._dark_mode else _LIGHT["primary"]
+        c = _DARK if self._dark_mode else _LIGHT
         if role == "user":
             html = (
-                f"<div style='margin: 16px 0 16px auto; max-width: 78%; padding: 14px 18px; "
-                f"background: {primary}18; border-radius: 16px 16px 4px 16px; "
-                f"color: {_DARK['text'] if self._dark_mode else _LIGHT['text']}; border: 1px solid {primary}30;'>"
-                f"<div style='font-size: 12px; font-weight: 700; color: {primary}; margin-bottom: 6px;'>Du</div>"
+                f"<div style='margin: 14px 0 14px auto; max-width: 78%; padding: 12px 16px; "
+                f"background: {c['primary']}12; border-radius: 14px 14px 4px 14px; "
+                f"color: {c['text']}; border: 1px solid {c['primary']}25;'>"
                 f"{self._markdown_to_html(content)}</div>"
             )
         else:
@@ -1294,17 +1185,16 @@ class KesselWindow(QMainWindow):
             source_html = ""
             if sources:
                 badges = " ".join(
-                    f"<span style='display: inline-block; background: {primary}12; "
-                    f"color: {primary}; padding: 2px 8px; border-radius: 4px; font-size: 11px; margin-right: 4px;'>"
+                    f"<span style='display: inline-block; background: {c['primary']}10; "
+                    f"color: {c['primary']}; padding: 2px 8px; border-radius: 4px; font-size: 11px; margin-right: 4px;'>"
                     f"{s}</span>"
                     for s in sources[:5]
                 )
-                source_html = f"<div style='margin-top: 10px;'>{badges}</div>"
+                source_html = f"<div style='margin-top: 8px;'>{badges}</div>"
             html = (
-                f"<div style='margin: 16px 0; max-width: 82%; padding: 14px 18px; "
-                f"background: rgba(255,255,255,0.03); border-radius: 16px 16px 16px 4px; "
-                f"border: 1px solid rgba(255,255,255,0.05); color: {_DARK['text'] if self._dark_mode else _LIGHT['text']};'>"
-                f"<div style='font-size: 12px; font-weight: 700; color: {_DARK['text'] if self._dark_mode else _LIGHT['text']}; margin-bottom: 6px;'>Kessel</div>"
+                f"<div style='margin: 14px 0; max-width: 82%; padding: 12px 16px; "
+                f"background: {c['surface']}; border-radius: 14px 14px 14px 4px; "
+                f"border: 1px solid {c['border']}; color: {c['text']}';'>"
                 f"{self._markdown_to_html(content)}"
                 f"{source_html}</div>"
             )
@@ -1346,14 +1236,14 @@ class KesselWindow(QMainWindow):
         for url in urls:
             path = Path(url.toLocalFile())
             if path.exists():
-                self._show_toast(f"Importiere {path.name}...", kind="info", duration_ms=2000)
+                self._show_toast(f"Importing {path.name}...", kind="info", duration_ms=1500)
                 self._run_worker("ingest", path=path)
         event.acceptProposedAction()
 
     def _open_settings(self) -> None:
         dialog = SettingsDialog(self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self._show_toast("Einstellungen gespeichert", kind="success")
+            self._show_toast(t("toast.settings_saved"), kind="success")
 
     def _run_worker(self, task: str, **kwargs: Any) -> Worker:
         worker = Worker(task, **kwargs)
@@ -1377,35 +1267,35 @@ class KesselWindow(QMainWindow):
     def _set_loading(self, task: str, loading: bool) -> None:
         if task == "add":
             self._add_btn.setEnabled(not loading)
-            self._add_btn.setText("Speichert…" if loading else "In Kessel speichern")
+            self._add_btn.setText(t("add.save") + "…" if loading else t("add.save"))
         elif task == "ingest" or task == "ingest_url":
             self._file_btn.setEnabled(not loading)
             self._url_btn.setEnabled(not loading)
         elif task == "search":
             self._search_btn.setEnabled(not loading)
-            self._search_btn.setText("Sucht…" if loading else "Suchen")
+            self._search_btn.setText(t("search.running") if loading else t("search.button"))
         elif task == "chat":
             self._send_btn.setEnabled(not loading)
-            self._send_btn.setText("Denkt…" if loading else "Senden")
+            self._send_btn.setText(t("chat.thinking") if loading else t("chat.send"))
         elif task == "refine_buckets":
             self._refine_btn.setEnabled(not loading)
-            self._refine_btn.setText("Verfeinert…" if loading else "Mit KI verfeinern")
+            self._refine_btn.setText(t("topics.refining") if loading else t("topics.refine"))
 
     def _handle_result(self, task: str, result: Any) -> None:
         if task == "add" or task == "ingest" or task == "ingest_url":
-            self._add_status.setText(f"{result} Chunk(s) gespeichert.")
-            self._show_toast(f"{result} Chunk(s) gespeichert", kind="success")
+            self._add_status.setText(t("toast.saved", count=result))
+            self._show_toast(t("toast.saved", count=result), kind="success")
             self._refresh_stats()
         elif task == "search":
             self._search_result_data = result
             self._display_search_results(result)
         elif task == "buckets":
-            self._buckets_data = result
-            self._display_buckets(result)
+            self._topics_data = result
+            self._display_topics(result)
         elif task == "refine_buckets":
-            self._buckets_data = list_buckets()
-            self._display_buckets(self._buckets_data)
-            self._show_toast(f"{len(result)} Bucket(s) verfeinert", kind="success")
+            self._topics_data = list_buckets()
+            self._display_topics(self._topics_data)
+            self._show_toast(t("toast.refined", count=len(result)), kind="success")
         elif task == "chat":
             self._remove_typing_indicator()
             self._append_chat_message("assistant", result)
@@ -1416,20 +1306,21 @@ class KesselWindow(QMainWindow):
     def _handle_error(self, task: str) -> None:
         if task == "chat":
             self._remove_typing_indicator()
+            c = _DARK if self._dark_mode else _LIGHT
             self._chat_history.append(
-                f"<div style='color: {_DARK['error'] if self._dark_mode else _LIGHT['error']}; margin: 12px 0;'>"
-                "<b>Fehler:</b> Antwort konnte nicht erzeugt werden.</div>"
+                f"<div style='color: {c['error']}; margin: 10px 0;'>"
+                "<b>Error:</b> Could not generate a response.</div>"
             )
 
     def _show_typing_indicator(self) -> None:
         if self._typing_indicator is not None:
             return
-        self._typing_indicator = QLabel("Kessel denkt nach…")
+        self._typing_indicator = QLabel(t("chat.thinking"))
         self._typing_indicator.setObjectName("typingIndicator")
+        c = _DARK if self._dark_mode else _LIGHT
         self._chat_history.append(
-            "<div id='typing-indicator' style='margin: 12px 0; color: "
-            f"{_DARK['textSubtle'] if self._dark_mode else _LIGHT['textSubtle']}; font-style: italic;'>"
-            "Kessel denkt nach…</div>"
+            f"<div id='typing-indicator' style='margin: 10px 0; color: {c['textSubtle']}; font-style: italic;'>"
+            f"{t('chat.thinking')}</div>"
         )
         scrollbar = self._chat_history.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
@@ -1453,14 +1344,14 @@ class KesselWindow(QMainWindow):
         self._run_worker("stats")
 
     def _update_stats(self, stats: dict[str, int]) -> None:
-        chunks = stats.get("chunks", 0)
-        buckets = stats.get("buckets", 0)
-        if hasattr(self, "_stat_chunks_value"):
-            self._stat_chunks_value.setText(str(chunks))
-        if hasattr(self, "_stat_buckets_value"):
-            self._stat_buckets_value.setText(str(buckets))
+        entries = stats.get("chunks", 0)
+        topics = stats.get("buckets", 0)
+        if hasattr(self, "_stat_entries_value"):
+            self._stat_entries_value.setText(str(entries))
+        if hasattr(self, "_stat_topics_value"):
+            self._stat_topics_value.setText(str(topics))
         if hasattr(self, "_add_welcome") and hasattr(self, "_text_card"):
-            is_empty = chunks == 0
+            is_empty = entries == 0
             self._add_welcome.setVisible(is_empty)
             self._text_card.setVisible(not is_empty)
 
@@ -1469,34 +1360,33 @@ class KesselWindow(QMainWindow):
         if not text:
             return
         self._set_loading("add", True)
-        self._add_status.setText("Wird verarbeitet…")
+        self._add_status.setText(t("add.save") + "…")
         self._run_worker("add", text=text)
         self._add_text.clear()
 
     def _on_ingest_url(self) -> None:
         url = self._url_input.text().strip()
         if not url or not is_url(url):
-            self._show_toast("Bitte eine gültige URL eingeben", kind="error")
+            self._show_toast(t("toast.invalid_url"), kind="error")
             return
         self._set_loading("ingest_url", True)
-        self._add_status.setText("Webseite wird importiert…")
+        self._add_status.setText(t("url.import") + "…")
         self._run_worker("ingest_url", url=url)
         self._url_input.clear()
 
     def _on_ingest_file(self) -> None:
         path_str, _ = QFileDialog.getOpenFileName(
             self,
-            "Datei importieren",
+            t("file.choose"),
             "",
-            "Alle Dateien (*);;Text (*.txt *.md);;PDF (*.pdf);;Word (*.docx *.doc);;CSV (*.csv)",
+            "All files (*);;Text (*.txt *.md);;PDF (*.pdf);;Word (*.docx *.doc);;CSV (*.csv)",
         )
         if not path_str:
-            path_str = QFileDialog.getExistingDirectory(self, "Ordner importieren")
+            path_str = QFileDialog.getExistingDirectory(self, t("file.choose"))
         if not path_str:
             return
-
         self._set_loading("ingest", True)
-        self._add_status.setText("Wird importiert…")
+        self._add_status.setText(t("file.choose") + "…")
         self._run_worker("ingest", path=Path(path_str))
 
     def _on_search(self) -> None:
@@ -1508,7 +1398,7 @@ class KesselWindow(QMainWindow):
         self._clear_search_results()
         self._search_empty.setVisible(False)
         self._search_scroll.show()
-        self._search_count.setText("Suche läuft…")
+        self._search_count.setText(t("search.running"))
         self._run_worker("search", query=query, bucket=bucket)
 
     def _clear_search_results(self) -> None:
@@ -1519,22 +1409,22 @@ class KesselWindow(QMainWindow):
                 if widget is not None:
                     widget.deleteLater()
 
-    def _on_refresh_buckets(self) -> None:
+    def _on_refresh_topics(self) -> None:
         self._run_worker("buckets")
 
-    def _on_refine_buckets(self) -> None:
+    def _on_refine_topics(self) -> None:
         self._set_loading("refine_buckets", True)
         self._run_worker("refine_buckets")
 
-    def _on_filter_buckets(self, text: str) -> None:
+    def _on_filter_topics(self, text: str) -> None:
         text = text.strip().lower()
         if not text:
-            self._display_buckets(self._buckets_data)
+            self._display_topics(self._topics_data)
             return
         filtered = {
-            name: count for name, count in self._buckets_data.items() if text in name.lower()
+            name: count for name, count in self._topics_data.items() if text in name.lower()
         }
-        self._display_buckets(filtered)
+        self._display_topics(filtered)
 
     def _on_chat(self) -> None:
         question = self._chat_input.toPlainText().strip()
@@ -1551,7 +1441,7 @@ class KesselWindow(QMainWindow):
         clear_history()
         self._chat_history.clear()
         self._chat_empty.setVisible(True)
-        self._show_toast("Chat-Verlauf gelöscht", kind="info")
+        self._show_toast(t("toast.history_cleared"), kind="info")
 
     def _display_search_results(self, results: Any) -> None:
         self._clear_search_results()
@@ -1565,7 +1455,7 @@ class KesselWindow(QMainWindow):
 
         self._search_empty.setVisible(False)
         self._search_scroll.show()
-        self._search_count.setText(f"{len(results)} Treffer")
+        self._search_count.setText(t("search.results_count", count=len(results)))
 
         for result in results:
             card = self._build_search_result_card(result)
@@ -1573,42 +1463,34 @@ class KesselWindow(QMainWindow):
 
     def _build_search_result_card(self, result: Any) -> QFrame:
         card = QFrame()
-        card.setObjectName("searchResultCard")
+        card.setObjectName("resultCard")
         card.setCursor(Qt.CursorShape.PointingHandCursor)
-
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(20, 18, 20, 18)
-        layout.setSpacing(12)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(10)
 
         distance = result.distance
         score = max(0.0, 1.0 - distance / 2.0)
-        source = result.chunk.source or "Unbekannt"
+        source = result.chunk.source or "Unknown"
         bucket = result.chunk.bucket or "-"
         content = result.chunk.content.replace("\n", " ")
 
         top = QHBoxLayout()
-        top.setSpacing(10)
-
-        source_badge = self._build_badge(source, secondary=True)
-        top.addWidget(source_badge)
-
+        top.setSpacing(8)
+        top.addWidget(self._build_badge(source, secondary=True))
         if bucket != "-":
-            bucket_badge = self._build_badge(bucket)
-            top.addWidget(bucket_badge)
-
+            top.addWidget(self._build_badge(bucket))
         top.addStretch()
-
-        score_badge = self._build_badge(f"{score:.2f}", accent=True)
-        top.addWidget(score_badge)
+        top.addWidget(self._build_badge(f"{score:.2f}", accent=True))
         layout.addLayout(top)
 
-        preview = QLabel(content[:240])
+        preview = QLabel(content[:220])
         preview.setObjectName("resultPreview")
         preview.setWordWrap(True)
         layout.addWidget(preview)
 
-        if len(content) > 240:
-            expand_btn = QPushButton("Mehr anzeigen")
+        if len(content) > 220:
+            expand_btn = QPushButton(t("expand.more"))
             expand_btn.setObjectName("expandToggle")
             expand_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             expand_btn.setCheckable(True)
@@ -1621,10 +1503,10 @@ class KesselWindow(QMainWindow):
             ) -> None:
                 if checked:
                     lbl.setText(full)
-                    btn.setText("Weniger anzeigen")
+                    btn.setText(t("expand.less"))
                 else:
-                    lbl.setText(full[:240])
-                    btn.setText("Mehr anzeigen")
+                    lbl.setText(full[:220])
+                    btn.setText(t("expand.more"))
 
             expand_btn.toggled.connect(toggle)
             layout.addWidget(expand_btn)
@@ -1633,12 +1515,11 @@ class KesselWindow(QMainWindow):
 
     def _build_badge(self, text: str, secondary: bool = False, accent: bool = False) -> QFrame:
         badge = QFrame()
-        if accent:
-            badge.setObjectName("badgeAccent")
-        else:
-            badge.setObjectName("badgeSecondary" if secondary else "badge")
+        badge.setObjectName(
+            "badgeAccent" if accent else ("badgeSecondary" if secondary else "badge")
+        )
         layout = QHBoxLayout(badge)
-        layout.setContentsMargins(8, 4, 8, 4)
+        layout.setContentsMargins(6, 3, 6, 3)
         label = QLabel(text)
         label.setStyleSheet(
             "background-color: transparent; color: inherit; font-size: 11px; font-weight: 700;"
@@ -1646,68 +1527,58 @@ class KesselWindow(QMainWindow):
         layout.addWidget(label)
         return badge
 
-    def _display_buckets(self, buckets: dict[str, int]) -> None:
-        while self._buckets_layout.count() > 1:
-            item = self._buckets_layout.takeAt(0)
+    def _display_topics(self, topics: dict[str, int]) -> None:
+        while self._topics_layout.count() > 1:
+            item = self._topics_layout.takeAt(0)
             if item is not None:
                 widget = item.widget()
                 if widget is not None:
                     widget.deleteLater()
 
-        if not buckets:
-            self._buckets_scroll.hide()
-            self._buckets_empty.setVisible(True)
+        if not topics:
+            self._topics_scroll.hide()
+            self._topics_empty.setVisible(True)
             return
 
-        self._buckets_empty.setVisible(False)
-        self._buckets_scroll.show()
+        self._topics_empty.setVisible(False)
+        self._topics_scroll.show()
 
-        sorted_buckets = sorted(buckets.items(), key=lambda x: x[1], reverse=True)
-        for name, count in sorted_buckets:
-            card = self._build_bucket_card(name, count)
-            self._buckets_layout.insertWidget(self._buckets_layout.count() - 1, card)
+        for name, count in sorted(topics.items(), key=lambda x: x[1], reverse=True):
+            card = self._build_topic_card(name, count)
+            self._topics_layout.insertWidget(self._topics_layout.count() - 1, card)
 
-    def _build_bucket_card(self, name: str, count: int) -> QFrame:
+    def _build_topic_card(self, name: str, count: int) -> QFrame:
         card = QFrame()
-        card.setObjectName("bucketCard")
+        card.setObjectName("topicCard")
         card.setCursor(Qt.CursorShape.PointingHandCursor)
-
         layout = QHBoxLayout(card)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(10)
 
         text_layout = QVBoxLayout()
         text_layout.setSpacing(2)
-
         name_label = QLabel(name)
-        name_label.setObjectName("bucketName")
+        name_label.setObjectName("topicName")
         text_layout.addWidget(name_label)
-
-        suffix = "Chunk" if count == 1 else "Chunks"
+        suffix = "entry" if count == 1 else "entries"
         count_label = QLabel(f"{count} {suffix}")
-        count_label.setObjectName("bucketCount")
+        count_label.setObjectName("topicCount")
         text_layout.addWidget(count_label)
-
         layout.addLayout(text_layout, 1)
         return card
 
 
 def run_desktop() -> None:
-    """Startet die Desktop-Anwendung."""
+    """Start the desktop application."""
     app = QApplication(sys.argv)
 
-    # Versuche Skill-empfohlene Schriften zu laden, falls vorhanden.
-    heading_font = QFont("Cormorant Garamond", 13)
-    heading_font.setStyleHint(QFont.StyleHint.Serif)
     body_font = QFont("Inter", 13)
     body_font.setStyleHint(QFont.StyleHint.SansSerif)
-
     app.setFont(body_font)
-    app.setStyleSheet(_stylesheet(dark=True))
+
+    app.setStyleSheet(_stylesheet(dark=False))
 
     window = KesselWindow()
-    # Überschriften im Header bekommen die Serif-Schrift.
-    window._page_title.setFont(heading_font)
     window.show()
     sys.exit(app.exec())
 

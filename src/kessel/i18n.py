@@ -1,0 +1,190 @@
+"""Minimal internationalization support for Kessel (EN / DE)."""
+
+from __future__ import annotations
+
+import locale
+import os
+from typing import Any
+
+
+class I18n:
+    """Simple key-based translator with fallback to English."""
+
+    _translations: dict[str, dict[str, str]] = {
+        "en": {
+            "app.title": "Kessel",
+            "app.tagline": "Local knowledge pot",
+            "nav.add": "Add",
+            "nav.search": "Search",
+            "nav.topics": "Topics",
+            "nav.chat": "Chat",
+            "nav.settings": "Settings",
+            "nav.dark_mode": "Dark",
+            "nav.light_mode": "Light",
+            "header.add": "Add",
+            "header.add_sub": "Text, files or web pages",
+            "header.search": "Search",
+            "header.search_sub": "Find content by meaning",
+            "header.topics": "Topics",
+            "header.topics_sub": "Automatically grouped themes",
+            "header.chat": "Chat",
+            "header.chat_sub": "Ask your stored knowledge",
+            "metric.entries": "Entries",
+            "metric.topics": "Topics",
+            "add.placeholder": "Paste thoughts, notes or text snippets...",
+            "add.save": "Save",
+            "url.placeholder": "https://example.com/article",
+            "url.import": "Import",
+            "file.choose": "Choose file or folder",
+            "file.hint": "Drop files anywhere on this window.",
+            "search.placeholder": "Search by meaning...",
+            "search.filter_topics": "Filter topic",
+            "search.button": "Search",
+            "search.running": "Searching...",
+            "search.empty_title": "Start searching",
+            "search.empty_sub": "Type a phrase above. Kessel finds meaning, not just words.",
+            "search.results_count": "{count} results",
+            "topics.placeholder": "Filter topics...",
+            "topics.refine": "Refine",
+            "topics.refresh": "Refresh",
+            "topics.refining": "Refining...",
+            "topics.empty_title": "No topics yet",
+            "topics.empty_sub": "Add text, files or URLs. Kessel groups them automatically.",
+            "topics.add_content": "Add content",
+            "chat.placeholder": "Ask anything... (Enter sends, Shift+Enter new line)",
+            "chat.send": "Send",
+            "chat.thinking": "Thinking...",
+            "chat.clear": "Clear history",
+            "chat.empty_title": "No messages yet",
+            "chat.empty_sub": "Ask a question about your saved knowledge.",
+            "settings.title": "Settings",
+            "settings.ollama_url": "Ollama URL",
+            "settings.embedding_model": "Embedding model",
+            "settings.chat_model": "Chat model",
+            "settings.chunk_size": "Chunk size",
+            "settings.cancel": "Cancel",
+            "settings.save": "Save",
+            "drop.here": "Drop files here",
+            "toast.saved": "{count} entries saved",
+            "toast.refined": "{count} topics refined",
+            "toast.settings_saved": "Settings saved",
+            "toast.history_cleared": "History cleared",
+            "toast.invalid_url": "Please enter a valid URL",
+            "expand.more": "Show more",
+            "expand.less": "Show less",
+            "sources.from": "From",
+        },
+        "de": {
+            "app.title": "Kessel",
+            "app.tagline": "Lokaler Wissens-Topf",
+            "nav.add": "Hinzufügen",
+            "nav.search": "Suche",
+            "nav.topics": "Themen",
+            "nav.chat": "Chat",
+            "nav.settings": "Einstellungen",
+            "nav.dark_mode": "Dunkel",
+            "nav.light_mode": "Hell",
+            "header.add": "Hinzufügen",
+            "header.add_sub": "Texte, Dateien oder Webseiten",
+            "header.search": "Suche",
+            "header.search_sub": "Inhalte nach Bedeutung finden",
+            "header.topics": "Themen",
+            "header.topics_sub": "Automatisch gruppierte Themen",
+            "header.chat": "Chat",
+            "header.chat_sub": "Dein gespeichertes Wissen befragen",
+            "metric.entries": "Einträge",
+            "metric.topics": "Themen",
+            "add.placeholder": "Gedanken, Notizen oder Textausschnitte einfügen...",
+            "add.save": "Speichern",
+            "url.placeholder": "https://example.com/artikel",
+            "url.import": "Importieren",
+            "file.choose": "Datei oder Ordner wählen",
+            "file.hint": "Ziehe Dateien einfach auf dieses Fenster.",
+            "search.placeholder": "Nach Bedeutung suchen...",
+            "search.filter_topics": "Thema filtern",
+            "search.button": "Suchen",
+            "search.running": "Suchen...",
+            "search.empty_title": "Suche starten",
+            "search.empty_sub": "Gib oben einen Begriff ein. Kessel findet Bedeutung, nicht nur Wörter.",
+            "search.results_count": "{count} Treffer",
+            "topics.placeholder": "Themen filtern...",
+            "topics.refine": "Verfeinern",
+            "topics.refresh": "Aktualisieren",
+            "topics.refining": "Verfeinern...",
+            "topics.empty_title": "Noch keine Themen",
+            "topics.empty_sub": "Füge Texte, Dateien oder URLs hinzu. Kessel gruppiert automatisch.",
+            "topics.add_content": "Inhalt hinzufügen",
+            "chat.placeholder": "Frag etwas... (Enter sendet, Shift+Enter neue Zeile)",
+            "chat.send": "Senden",
+            "chat.thinking": "Denkt...",
+            "chat.clear": "Verlauf löschen",
+            "chat.empty_title": "Noch keine Nachrichten",
+            "chat.empty_sub": "Stelle eine Frage zu deinem gespeicherten Wissen.",
+            "settings.title": "Einstellungen",
+            "settings.ollama_url": "Ollama-URL",
+            "settings.embedding_model": "Embedding-Modell",
+            "settings.chat_model": "Chat-Modell",
+            "settings.chunk_size": "Chunk-Größe",
+            "settings.cancel": "Abbrechen",
+            "settings.save": "Speichern",
+            "drop.here": "Dateien hier ablegen",
+            "toast.saved": "{count} Einträge gespeichert",
+            "toast.refined": "{count} Themen verfeinert",
+            "toast.settings_saved": "Einstellungen gespeichert",
+            "toast.history_cleared": "Verlauf gelöscht",
+            "toast.invalid_url": "Bitte eine gültige URL eingeben",
+            "expand.more": "Mehr anzeigen",
+            "expand.less": "Weniger anzeigen",
+            "sources.from": "Aus",
+        },
+    }
+
+    def __init__(self, lang: str | None = None) -> None:
+        self.lang = self._resolve_language(lang)
+
+    @classmethod
+    def _resolve_language(cls, lang: str | None) -> str:
+        if lang in cls._translations:
+            return lang
+        env_lang = os.environ.get("KESSEL_LANGUAGE")
+        if env_lang in cls._translations:
+            return env_lang
+        try:
+            system_locale = locale.getdefaultlocale()[0] or ""
+            if system_locale.lower().startswith("de"):
+                return "de"
+        except Exception:
+            pass
+        return "en"
+
+    def t(self, key: str, **kwargs: Any) -> str:
+        """Translate a key, falling back to English and then to the key itself."""
+        text = self._translations.get(self.lang, {}).get(key)
+        if text is None:
+            text = self._translations["en"].get(key, key)
+        if kwargs:
+            try:
+                return text.format(**kwargs)
+            except KeyError:
+                return text
+        return text
+
+
+# Module-level singleton used by the desktop UI.
+_translator = I18n()
+
+
+def set_language(lang: str) -> None:
+    """Switch the active UI language."""
+    global _translator
+    _translator = I18n(lang)
+
+
+def t(key: str, **kwargs: Any) -> str:
+    """Translate the given key using the active language."""
+    return _translator.t(key, **kwargs)
+
+
+def current_language() -> str:
+    """Return the currently active language code."""
+    return _translator.lang
