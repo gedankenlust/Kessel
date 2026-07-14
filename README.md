@@ -1,6 +1,10 @@
 # Kessel
 
-> Ein lokaler Wissens-Topf mit RAG. Wirf Text, Dateien, Ordner oder Webseiten hinein – Kessel merkt sich alles, sortiert es automatisch in Themen-Eimer und lässt dich später semantisch suchen oder darüber chatten. Alles läuft lokal auf deinem Rechner.
+> Ein lokaler Wissens-Topf mit RAG. Wirf Texte, Dateien, Ordner oder Webseiten hinein – Kessel merkt sich alles, sortiert es automatisch in Themen-Eimer und lässt dich später semantisch suchen oder darüber chatten. Alles läuft lokal auf deinem Rechner.
+>
+> Der Quellcode ist auf Englisch, die App-Oberfläche lässt sich über `KESSEL_LANGUAGE` zwischen Englisch und Deutsch umschalten.
+
+> Hinweis: Die Desktop-Oberfläche befindet sich in aktiver Entwicklung und wird laufend verbessert.
 
 ## Features
 
@@ -12,7 +16,9 @@
 - **Chat-Verlauf** – Gespräche werden gespeichert und sind nach Neustart wieder da.
 - **Dark Mode** – Umschaltbar zwischen hellem und dunklem Erscheinungsbild.
 - **Mehrsprachig** – Oberfläche auf Englisch oder Deutsch.
-- **Viele Formate** – TXT, Markdown, Code-Dateien, PDF, DOCX, CSV.
+- **Viele Formate** – TXT, Markdown, Code-Dateien, PDF, DOCX, CSV, URLs.
+- **Einstellungen** – Sprache, Modelle, Chunk-Größe und Ollama-URL direkt in der App anpassbar.
+- **Daten löschen** – Alle gespeicherten Einträge und den Chat-Verlauf über die Settings zurücksetzen.
 - **Web-Import** – Webseiten direkt in den Kessel werfen.
 - **Drag & Drop** – Dateien und Ordner in die Desktop-App ziehen.
 - **Lokal & privat** – Läuft über [Ollama](https://ollama.com) auf deinem Rechner. Deine Daten verlassen niemals dein Gerät.

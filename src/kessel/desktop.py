@@ -1679,11 +1679,14 @@ class KesselWindow(QMainWindow):
 
 
 def _system_font() -> QFont:
-    """Use the platform's system font on macOS, otherwise a clean sans-serif fallback."""
-    font = QFont(".AppleSystemUIFont", 13)
-    if not QFont(font).exactMatch():
-        font = QFont("Segoe UI", 13)
-        font.setStyleHint(QFont.StyleHint.SansSerif)
+    """Use a clear, platform-appropriate sans-serif font at a readable size."""
+    font = QFont()
+    if sys.platform == "darwin":
+        font.setFamilies([".AppleSystemUIFont", "SF Pro", "Helvetica Neue", "Arial", "sans-serif"])
+    else:
+        font.setFamilies(["Segoe UI", "Helvetica Neue", "Arial", "sans-serif"])
+    font.setPointSize(13)
+    font.setStyleHint(QFont.StyleHint.SansSerif)
     return font
 
 
