@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 import sys
 from pathlib import Path
@@ -1613,10 +1614,14 @@ class KesselWindow(QMainWindow):
         return unique
 
     def _markdown_to_html(self, text: str) -> str:
+        # Escape raw HTML first so only Markdown syntax is converted.
+        # This prevents injected HTML/JS and remote resources from being rendered.
+        safe_text = html.escape(text)
         md = markdown.Markdown(extensions=["nl2br"])
-        html = md.convert(text)
-        html = re.sub(r"<script[^>]*>.*?</script>", "", html, flags=re.IGNORECASE | re.DOTALL)
-        return html
+        converted = md.convert(safe_text)
+        # Strip any images to avoid QTextEdit loading remote tracking pixels.
+        converted = re.sub(r"<img[^>]*>", "", converted, flags=re.IGNORECASE)
+        return converted
 
     def dragEnterEvent(self, event: Any) -> None:
         if event.mimeData().hasUrls():

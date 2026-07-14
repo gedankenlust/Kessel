@@ -116,7 +116,14 @@ def chat(
             )
         ) from exc
 
-    answer = cast(str, response["message"]["content"])
+    answer = cast(str, response["message"]["content"]).strip()
+
+    # Append citations programmatically so the UI can reliably show sources
+    # and the model cannot be tricked into fabricating them.
+    source_names = sorted({result.chunk.source for result in results})
+    if source_names:
+        citations = " ".join(t("rag.citation", source=source) for source in source_names)
+        answer = f"{answer}\n\n{citations}"
 
     add_message("user", question, session_id=session_id)
     add_message("assistant", answer, session_id=session_id)
