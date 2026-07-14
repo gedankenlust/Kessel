@@ -9,6 +9,8 @@ from typing import Any
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from kessel.i18n import set_language
+
 DEFAULT_CONFIG_DIR = Path.home() / ".kessel"
 DEFAULT_DATA_DIR = DEFAULT_CONFIG_DIR / "data"
 DEFAULT_CONFIG_PATH = DEFAULT_CONFIG_DIR / "config.toml"
@@ -96,7 +98,9 @@ def _write_default_config(path: Path) -> None:
         "chunk_size = 512\n"
         "chunk_overlap = 50\n\n"
         "[search]\n"
-        "top_k = 10\n"
+        "top_k = 10\n\n"
+        "[ui]\n"
+        'language = "en"\n'
     )
     path.write_text(content, encoding="utf-8")
 
@@ -113,8 +117,11 @@ def _flatten_config(config: dict[str, Any], prefix: str = "") -> dict[str, Any]:
     return flat
 
 
-def load_config() -> None:
-    """Load ~/.kessel/config.toml values into environment variables."""
+def load_config() -> str | None:
+    """Load ~/.kessel/config.toml values into environment variables.
+
+    Returns the configured UI language (default: "en").
+    """
     if not DEFAULT_CONFIG_PATH.exists():
         _write_default_config(DEFAULT_CONFIG_PATH)
 
@@ -127,8 +134,13 @@ def load_config() -> None:
         if value is not None:
             os.environ[env_key] = str(value)
 
+    language = flat.get("ui_language", "en")
+    if language:
+        set_language(str(language))
+    return str(language) if language else "en"
 
-def save_config(settings: Settings) -> None:
+
+def save_config(settings: Settings, language: str = "en") -> None:
     """Persist current settings to ~/.kessel/config.toml."""
     DEFAULT_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     lines = [
@@ -142,7 +154,9 @@ def save_config(settings: Settings) -> None:
         f"chunk_size = {settings.chunk_size}\n",
         f"chunk_overlap = {settings.chunk_overlap}\n\n",
         "[search]\n",
-        f"top_k = {settings.search_top_k}\n",
+        f"top_k = {settings.search_top_k}\n\n",
+        "[ui]\n",
+        f'language = "{language}"\n',
     ]
     DEFAULT_CONFIG_PATH.write_text("".join(lines), encoding="utf-8")
 

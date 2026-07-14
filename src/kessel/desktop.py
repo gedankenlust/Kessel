@@ -44,7 +44,7 @@ from PySide6.QtWidgets import (
 
 from kessel.buckets import assign_buckets, list_buckets, refine_all_bucket_names
 from kessel.chat_history import clear_history, get_messages
-from kessel.config import get_settings, reset_settings
+from kessel.config import get_settings, load_config, reset_settings, save_config
 from kessel.embeddings import EmbeddingClient, EmbeddingError
 from kessel.i18n import current_language, set_language, t
 from kessel.ingest import (
@@ -722,40 +722,17 @@ class SettingsDialog(QDialog):
 
     def _save(self) -> None:
         try:
-            import os
+            language = self._language_input.currentData()
+            self._settings.ollama_url = self._ollama_url_input.text().strip()
+            self._settings.embedding_model = self._embedding_model_input.text().strip()
+            self._settings.chat_model = self._chat_model_input.text().strip()
+            self._settings.chunk_size = self._chunk_input.value()
 
-            env_path = Path(".env")
-            lines: list[str] = []
-            if env_path.exists():
-                lines = env_path.read_text(encoding="utf-8").splitlines()
-
-            updates = {
-                "KESSEL_OLLAMA_URL": self._ollama_url_input.text().strip(),
-                "KESSEL_EMBEDDING_MODEL": self._embedding_model_input.text().strip(),
-                "KESSEL_CHAT_MODEL": self._chat_model_input.text().strip(),
-                "KESSEL_CHUNK_SIZE": str(self._chunk_input.value()),
-                "KESSEL_LANGUAGE": self._language_input.currentData(),
-            }
-
-            existing: dict[str, int] = {}
-            for i, line in enumerate(lines):
-                if "=" in line and not line.strip().startswith("#"):
-                    key, _ = line.split("=", 1)
-                    existing[key] = i
-
-            for key, value in updates.items():
-                line = f"{key}={value}"
-                if key in existing:
-                    lines[existing[key]] = line
-                else:
-                    lines.append(line)
-
-            env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-            for key, value in updates.items():
-                os.environ[key] = value
-
-            set_language(updates["KESSEL_LANGUAGE"])
+            save_config(self._settings, language=language)
+            set_language(language)
             reset_settings()
+            # Reload the global settings object so callers see the new values immediately.
+            self._settings = get_settings()
             self.accept()
         except Exception as exc:
             QMessageBox.critical(self, t("dialog.error"), f"Could not save settings: {exc}")
@@ -2037,14 +2014,7 @@ def _system_font() -> QFont:
 
 def run_desktop() -> None:
     """Start the desktop application."""
-    env_path = Path(".env")
-    if env_path.exists():
-        for line in env_path.read_text(encoding="utf-8").splitlines():
-            if "=" in line and not line.strip().startswith("#"):
-                key, value = line.split("=", 1)
-                if key.strip() == "KESSEL_LANGUAGE":
-                    set_language(value.strip())
-                    break
+    load_config()
 
     app = QApplication(sys.argv)
     app.setFont(_system_font())
