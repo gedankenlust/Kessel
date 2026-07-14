@@ -9,16 +9,13 @@ import ollama
 from kessel.chat_history import add_message, get_messages
 from kessel.config import get_settings
 from kessel.embeddings import EmbeddingClient
+from kessel.i18n import t
 from kessel.search import search
 from kessel.store import DocumentStore
 
-DEFAULT_SYSTEM_PROMPT = (
-    "Du bist Kessel, ein hilfreicher Assistent, der ausschließlich auf Basis "
-    "des vom Nutzer bereitgestellten Kontexts antwortet. "
-    "Wenn der Kontext die Frage nicht beantwortet, sage das ehrlich. "
-    "Zitiere die Quelle am Ende deiner Antwort in der Form [Quelle: <Quelle>]. "
-    "Wenn mehrere Quellen relevant sind, nenne sie kommagetrennt."
-)
+
+def _system_prompt() -> str:
+    return t("rag.system_prompt")
 
 
 class ChatError(Exception):
@@ -50,7 +47,7 @@ def chat(
 
     if not results:
         add_message("user", question, session_id=session_id)
-        answer = "Ich habe im Kessel nichts Passendes gefunden."
+        answer = t("rag.no_results")
         add_message("assistant", answer, session_id=session_id)
         return answer
 
@@ -60,14 +57,14 @@ def chat(
         source = result.chunk.source
         sources.add(source)
         content = result.chunk.content.replace("\n", " ")
-        context_parts.append(f"Quelle: {source}\n{content}")
+        context_parts.append(f"{t('rag.source_prefix', source=source)}\n{content}")
 
     context = "\n\n---\n\n".join(context_parts)
 
-    prompt = f"Kontext:\n=======\n{context}\n=======\n\nFrage: {question}\n\nAntwort:"
+    prompt = t("rag.prompt_template", context=context, question=question)
 
     messages: list[dict[str, str]] = [
-        {"role": "system", "content": system_prompt or DEFAULT_SYSTEM_PROMPT},
+        {"role": "system", "content": system_prompt or _system_prompt()},
     ]
 
     if include_history:
@@ -84,9 +81,11 @@ def chat(
         )
     except Exception as exc:
         raise ChatError(
-            f"Chat mit Modell '{settings.chat_model}' fehlgeschlagen. "
-            f"Ist das Modell mit 'ollama pull {settings.chat_model}' verfügbar? "
-            f"Fehler: {exc}"
+            t(
+                "rag.chat_error",
+                model=settings.chat_model,
+                error=str(exc),
+            )
         ) from exc
 
     answer = cast(str, response["message"]["content"])

@@ -486,7 +486,7 @@ class Toast(QWidget):
         close_btn = QPushButton("×")
         close_btn.setObjectName("ghost")
         close_btn.setFixedSize(24, 24)
-        close_btn.setToolTip("Close")
+        close_btn.setToolTip(t("toast.close"))
         close_btn.clicked.connect(self.hide)
         layout.addWidget(close_btn)
 
@@ -730,7 +730,7 @@ class SettingsDialog(QDialog):
             set_language(updates["KESSEL_LANGUAGE"])
             self.accept()
         except Exception as exc:
-            QMessageBox.critical(self, "Error", f"Could not save settings: {exc}")
+            QMessageBox.critical(self, t("dialog.error"), f"Could not save settings: {exc}")
 
     def _open_data_folder(self) -> None:
         self._settings.ensure_dirs()
@@ -751,7 +751,7 @@ class SettingsDialog(QDialog):
             clear_history()
             self._data_cleared = True
         except Exception as exc:
-            QMessageBox.critical(self, "Error", f"Could not clear data: {exc}")
+            QMessageBox.critical(self, t("dialog.error"), f"Could not clear data: {exc}")
 
     def data_was_cleared(self) -> bool:
         return self._data_cleared
@@ -1424,7 +1424,7 @@ class KesselWindow(QMainWindow):
         scrollbar.setValue(scrollbar.maximum())
 
     def _extract_sources(self, text: str) -> list[str]:
-        matches = re.findall(r"\[?Quelle:\s*([^\]\n,]+)", text, flags=re.IGNORECASE)
+        matches = re.findall(r"\[?(?:Quelle|Source):\s*([^\]\n,]+)", text, flags=re.IGNORECASE)
         sources = [m.strip() for m in matches if m.strip()]
         seen: set[str] = set()
         unique: list[str] = []
@@ -1457,7 +1457,9 @@ class KesselWindow(QMainWindow):
         for url in urls:
             path = Path(url.toLocalFile())
             if path.exists():
-                self._show_toast(f"Importing {path.name}...", kind="info", duration_ms=1500)
+                self._show_toast(
+                    t("toast.importing", name=path.name), kind="info", duration_ms=1500
+                )
                 self._run_worker("ingest", path=path)
         event.acceptProposedAction()
 
@@ -1697,7 +1699,7 @@ class KesselWindow(QMainWindow):
 
         distance = result.distance
         score = max(0.0, 1.0 - distance / 2.0)
-        source = result.chunk.source or "Unknown"
+        source = result.chunk.source or t("sources.unknown")
         bucket = result.chunk.bucket or "-"
         content = result.chunk.content.replace("\n", " ")
 
@@ -1786,8 +1788,11 @@ class KesselWindow(QMainWindow):
         name_label = QLabel(name)
         name_label.setObjectName("topicName")
         text_layout.addWidget(name_label)
-        suffix = "entry" if count == 1 else "entries"
-        count_label = QLabel(f"{count} {suffix}")
+        count_label = QLabel(
+            t("topics.entry_count", count=count)
+            if count == 1
+            else t("topics.entries_count", count=count)
+        )
         count_label.setObjectName("topicCount")
         text_layout.addWidget(count_label)
         layout.addLayout(text_layout, 1)

@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     # Ollama
     ollama_url: str = "http://localhost:11434"
     embedding_model: str = "nomic-embed-text"
-    chat_model: str = "llama3.1"
+    chat_model: str = "llama3.2"
 
     # Chunking
     chunk_size: int = 512

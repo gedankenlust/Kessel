@@ -82,6 +82,22 @@ class I18n:
             "expand.more": "Show more",
             "expand.less": "Show less",
             "sources.from": "From",
+            "sources.unknown": "Unknown",
+            "topics.entry_count": "{count} entry",
+            "topics.entries_count": "{count} entries",
+            "toast.close": "Close",
+            "toast.importing": "Importing {name}...",
+            "dialog.error": "Error",
+            "rag.system_prompt": (
+                "You are Kessel, a helpful assistant that answers exclusively based on the "
+                "context provided by the user. If the context does not answer the question, "
+                "say so honestly. Cite the source at the end of your answer in the form "
+                "[Source: <source>]. If several sources are relevant, list them separated by commas."
+            ),
+            "rag.no_results": "I couldn't find anything matching in the pot.",
+            "rag.source_prefix": "Source: {source}",
+            "rag.prompt_template": "Context:\n=======\n{context}\n=======\n\nQuestion: {question}\n\nAnswer:",
+            "rag.chat_error": "Chat with model '{model}' failed. Is the model available via 'ollama pull {model}'? Error: {error}",
         },
         "de": {
             "app.title": "Kessel",
@@ -154,6 +170,23 @@ class I18n:
             "expand.more": "Mehr anzeigen",
             "expand.less": "Weniger anzeigen",
             "sources.from": "Aus",
+            "sources.unknown": "Unbekannt",
+            "topics.entry_count": "{count} Eintrag",
+            "topics.entries_count": "{count} Einträge",
+            "toast.close": "Schließen",
+            "toast.importing": "Importiere {name}...",
+            "dialog.error": "Fehler",
+            "rag.system_prompt": (
+                "Du bist Kessel, ein hilfreicher Assistent, der ausschließlich auf Basis "
+                "des vom Nutzer bereitgestellten Kontexts antwortet. "
+                "Wenn der Kontext die Frage nicht beantwortet, sage das ehrlich. "
+                "Zitiere die Quelle am Ende deiner Antwort in der Form [Quelle: <Quelle>]. "
+                "Wenn mehrere Quellen relevant sind, nenne sie kommagetrennt."
+            ),
+            "rag.no_results": "Ich habe im Kessel nichts Passendes gefunden.",
+            "rag.source_prefix": "Quelle: {source}",
+            "rag.prompt_template": "Kontext:\n=======\n{context}\n=======\n\nFrage: {question}\n\nAntwort:",
+            "rag.chat_error": "Chat mit Modell '{model}' fehlgeschlagen. Ist das Modell mit 'ollama pull {model}' verfügbar? Fehler: {error}",
         },
     }
 
