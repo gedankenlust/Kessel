@@ -1,33 +1,33 @@
 # Kessel
 
-> Ein lokaler Wissens-Topf mit RAG. Wirf Texte, Dateien, Ordner oder Webseiten hinein – Kessel merkt sich alles, sortiert es automatisch in Themen-Eimer und lässt dich später semantisch suchen oder darüber chatten. Alles läuft lokal auf deinem Rechner.
+> A local knowledge pot with RAG. Throw in text, files, folders or web pages — Kessel remembers everything, automatically sorts it into topic buckets and lets you search semantically or chat with it later. Everything runs locally on your machine.
 >
-> Der Quellcode ist auf Englisch, die App-Oberfläche lässt sich über `KESSEL_LANGUAGE` zwischen Englisch und Deutsch umschalten.
+> Source code and documentation are in English; the app UI can be switched between English and German.
 
-> Hinweis: Die Desktop-Oberfläche befindet sich in aktiver Entwicklung und wird laufend verbessert.
+> Note: The desktop UI is under active development and is continuously improved.
 
 ## Features
 
-- **Desktop-App** – Moderne PySide6-Oberfläche mit Tabs für Hinzufügen, Suche, Buckets und Chat.
-- **CLI** – Alle Funktionen auch über das Terminal nutzbar.
-- **Semantische Suche** – Finde Inhalte nach Bedeutung, nicht nur nach Stichworten.
-- **Auto-Buckets** – Der Kessel sortiert Texte selbstständig in thematische Eimer.
-- **RAG-Chat** – Stelle Fragen an deinen gespeicherten Wissensbestand, mit Quellenangaben.
-- **Chat-Verlauf** – Gespräche werden gespeichert und sind nach Neustart wieder da.
-- **Dark Mode** – Umschaltbar zwischen hellem und dunklem Erscheinungsbild.
-- **Mehrsprachig** – Oberfläche auf Englisch oder Deutsch.
-- **Viele Formate** – TXT, Markdown, Code-Dateien, PDF, DOCX, CSV, URLs.
-- **Einstellungen** – Sprache, Modelle, Chunk-Größe und Ollama-URL direkt in der App anpassbar.
-- **Daten löschen** – Alle gespeicherten Einträge und den Chat-Verlauf über die Settings zurücksetzen.
-- **Web-Import** – Webseiten direkt in den Kessel werfen.
-- **Drag & Drop** – Dateien und Ordner in die Desktop-App ziehen.
-- **Lokal & privat** – Läuft über [Ollama](https://ollama.com) auf deinem Rechner. Deine Daten verlassen niemals dein Gerät.
+- **Desktop app** — Modern PySide6 UI with sections for Add, Search, Topics, Library, Chat and Settings.
+- **CLI** — All features are also available from the terminal.
+- **Semantic search** — Find content by meaning, not just keywords.
+- **Auto-buckets** — Kessel sorts your content into thematic buckets automatically.
+- **RAG chat** — Ask questions about your stored knowledge; answers include source citations.
+- **Chat history** — Conversations are persisted and available after restart.
+- **Dark mode** — Switch between light and dark themes.
+- **Multilingual** — UI in English or German.
+- **Many formats** — TXT, Markdown, code files, PDF, DOCX, CSV, URLs.
+- **Settings** — Language, models, chunk size and Ollama URL adjustable directly in the app.
+- **Clear data** — Reset all stored entries and chat history from Settings.
+- **Web import** — Throw web pages directly into the pot.
+- **Drag & drop** — Drag files and folders into the desktop app.
+- **Local & private** — Runs via [Ollama](https://ollama.com) on your machine. Your data never leaves your device.
 
-## Voraussetzungen
+## Requirements
 
 - Python 3.11+
-- [Ollama](https://ollama.com/download) installiert und gestartet
-- Empfohlene Modelle:
+- [Ollama](https://ollama.com/download) installed and running
+- Recommended models:
   ```bash
   ollama pull nomic-embed-text
   ollama pull llama3.2
@@ -36,20 +36,20 @@
 ## Installation
 
 ```bash
-# Repository klonen
+# Clone the repository
 git clone https://github.com/gedankenlust/Kessel.git
 cd Kessel
 
-# Umgebung erstellen und Dependencies installieren
+# Create environment and install dependencies
 uv sync --all-extras
 
-# CLI verfügbar machen (optional)
+# Optional: activate the virtual environment
 source .venv/bin/activate
 ```
 
-## Schnellstart
+## Quick start
 
-### Desktop-App
+### Desktop app
 
 ```bash
 kessel desktop
@@ -58,97 +58,121 @@ kessel desktop
 ### CLI
 
 ```bash
-# Text hinzufügen
-kessel add "RAG steht für Retrieval-Augmented Generation."
+# Add text
+kessel add "RAG stands for Retrieval-Augmented Generation."
 
-# Datei oder Ordner importieren
-kessel ingest dokument.pdf
-kessel ingest ./meine-notizen/
+# Import a file or folder
+kessel ingest document.pdf
+kessel ingest ./my-notes/
 
-# Webseite importieren
-kessel ingest https://example.com/artikel
+# Import a web page
+kessel ingest https://example.com/article
 
-# Semantisch suchen
-kessel search "Was bedeutet RAG?"
+# Search semantically
+kessel search "What does RAG mean?"
 
-# Suche auf einen Bucket eingrenzen
-kessel search "Haustiere" --bucket katzen
+# Narrow search to a bucket
+kessel search "pets" --bucket cats
 
-# Automatisch erkannte Buckets anzeigen
+# Show auto-detected buckets
 kessel buckets
 
-# Chat über den Inhalt
-kessel chat "Erkläre RAG einfach."
+# Chat with your knowledge
+kessel chat "Explain RAG simply."
 
-# Status anzeigen
+# Show status
 kessel status
 ```
 
-## Konfiguration
+## Configuration
 
-Kessel liest Einstellungen aus Umgebungsvariablen oder einer `.env`-Datei im Projektordner.
+Settings are stored centrally in `~/.kessel/config.toml`. You can edit the file by hand or change values in the app's **Settings** dialog. Environment variables and a project-level `.env` file still work as a fallback.
 
-| Variable | Beschreibung | Standard |
+| Variable | Description | Default |
 |---|---|---|
-| `KESSEL_DATA_DIR` | Speicherort für Datenbanken | `~/.kessel/data` |
-| `KESSEL_OLLAMA_URL` | Ollama-URL | `http://localhost:11434` |
-| `KESSEL_EMBEDDING_MODEL` | Embedding-Modell | `nomic-embed-text` |
-| `KESSEL_CHAT_MODEL` | Chat-Modell | `llama3.1` |
-| `KESSEL_CHUNK_SIZE` | Chunk-Größe | `512` |
-| `KESSEL_LANGUAGE` | Oberflächensprache (`en` oder `de`) | `en` |
+| `KESSEL_DATA_DIR` | Storage location for databases | `~/.kessel/data` |
+| `KESSEL_OLLAMA_URL` | Ollama URL | `http://localhost:11434` |
+| `KESSEL_EMBEDDING_MODEL` | Embedding model | `nomic-embed-text` |
+| `KESSEL_CHAT_MODEL` | Chat model | `llama3.2` |
+| `KESSEL_CHUNK_SIZE` | Max characters per chunk | `512` |
+| `KESSEL_CHUNK_OVERLAP` | Overlap between chunks | `50` |
+| `KESSEL_SEARCH_TOP_K` | Number of search results | `10` |
+| `KESSEL_LANGUAGE` | UI language (`en` or `de`) | `en` |
 
-**Was ist ein Chunk?** Lange Texte werden in kleine Abschnitte (Chunks) geschnitten, bevor sie an das Embedding-Modell geschickt werden. Die Chunk-Größe legt fest, wie viele Zeichen ein solcher Abschnitt maximal enthält. Ein kleinerer Wert macht die Suche präziser, ein größerer Wert behält mehr Zusammenhang pro Abschnitt.
+### What is a chunk?
 
-Beispiel `.env`:
+Long texts are split into small sections (chunks) before they are sent to the embedding model. The chunk size sets the maximum number of characters such a section may contain. A smaller value makes search more precise; a larger value keeps more context per section.
 
-```bash
-KESSEL_EMBEDDING_MODEL=nomic-embed-text
-KESSEL_CHAT_MODEL=llama3.2
-KESSEL_LANGUAGE=de
+Example `~/.kessel/config.toml`:
+
+```toml
+data_dir = "~/.kessel/data"
+
+[ollama]
+ollama_url = "http://localhost:11434"
+embedding_model = "nomic-embed-text"
+chat_model = "llama3.2"
+
+[chunking]
+chunk_size = 512
+chunk_overlap = 50
+
+[search]
+top_k = 10
+
+[ui]
+language = "en"
 ```
 
-In der Desktop-App kannst du die Einstellungen auch direkt über den Reiter **Einstellungen** anpassen.
+## Where is data stored?
 
-## Wo werden Daten gespeichert?
+Kessel keeps everything on your local machine — no data is sent to the network.
 
-Kessel speichert alles lokal auf deinem Rechner – es werden keine Daten ins Netzwerk geschickt.
-
-| Speicherort | Inhalt |
+| Location | Content |
 |---|---|
-| `~/.kessel/data/chroma/` | Vektordatenbank mit allen Text-Chunks und Embeddings (ChromaDB) |
-| `~/.kessel/data/blobs/` | Originalinhalte (z. B. heruntergeladene Webseiten, extrahierte Texte) |
-| `~/.kessel/data/chat_history.db` | SQLite-Datenbank mit dem Chat-Verlauf |
+| `~/.kessel/config.toml` | App settings |
+| `~/.kessel/data/chroma/` | Vector database with all text chunks and embeddings (ChromaDB) |
+| `~/.kessel/data/blobs/` | Original contents (e.g. downloaded web pages, extracted texts) |
+| `~/.kessel/data/chat_history.db` | SQLite database with chat history |
 
-Den Pfad kannst du über `KESSEL_DATA_DIR` ändern. In der Desktop-App findest du in den **Einstellungen** einen Button, um den aktuellen Datenordner direkt im Finder/Explorer zu öffnen.
+The data directory has permissions `0700` so only your user can read it. In the desktop app, **Settings** contains a button to open the current data folder in Finder / Explorer.
 
-## Entwicklung
+## Security notes
+
+- URL imports are restricted to public addresses; private IPs, localhost and redirect loops are blocked. The downloaded content is limited to 10 MB and must be text/HTML.
+- Single files larger than 256 MB are rejected during ingestion.
+- Chat output is HTML-escaped before rendering and remote images are stripped.
+
+## Development
 
 ```bash
-# Tests
+# Run tests
 uv run pytest -v
 
-# Linting
+# Lint and format
 uv run ruff check src tests
 uv run ruff format src tests
 uv run mypy src
 ```
 
-## Architektur
+## Architecture
 
 ```
 src/kessel/
-├── cli.py        # Terminal-Befehle
-├── desktop.py    # PySide6-Oberfläche
-├── config.py     # Einstellungen
-├── ingest.py     # Text-Extraktion & Chunking
-├── embeddings.py # Ollama-Embeddings
-├── store.py      # ChromaDB-Speicher
-├── search.py     # Semantische Suche
-├── rag.py        # RAG-Chat
-├── buckets.py    # Auto-Kategorisierung
-└── models.py     # Datenmodelle
+├── cli.py        # Terminal commands
+├── desktop.py    # PySide6 UI
+├── config.py     # Settings & paths
+├── ingest.py     # Text extraction & chunking
+├── embeddings.py # Ollama embeddings client
+├── store.py      # ChromaDB storage
+├── search.py     # Semantic search
+├── rag.py        # RAG chat
+├── buckets.py    # Auto-categorization
+├── chat_history.py # Chat persistence
+├── i18n.py       # Translations
+└── models.py     # Data models
 ```
 
-## Lizenz
+## License
 
-MIT – siehe [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).
