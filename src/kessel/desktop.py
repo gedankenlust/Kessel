@@ -325,9 +325,10 @@ QPushButton {{
     color: #ffffff;
     border: none;
     border-radius: 10px;
-    padding: 10px 18px;
+    padding: 10px 20px;
+    min-height: 34px;
     font-weight: 600;
-    font-size: 13px;
+    font-size: 14px;
 }}
 
 QPushButton:hover {{ background-color: {c["accentHover"]}; }}
@@ -362,6 +363,7 @@ QPushButton#expandToggle {{
     color: {c["primary"]};
     border: none;
     padding: 0px;
+    min-height: 0px;
     font-size: 12px;
     font-weight: 600;
     text-align: left;
@@ -1480,10 +1482,8 @@ class KesselWindow(QMainWindow):
             self._stat_entries_value.setText(str(entries))
         if hasattr(self, "_stat_topics_value"):
             self._stat_topics_value.setText(str(topics))
-        if hasattr(self, "_add_welcome") and hasattr(self, "_text_card"):
-            is_empty = entries == 0
-            self._add_welcome.setVisible(is_empty)
-            self._text_card.setVisible(not is_empty)
+        if hasattr(self, "_add_welcome"):
+            self._add_welcome.setVisible(entries == 0)
 
     def _on_add_text(self) -> None:
         text = self._add_text.toPlainText().strip()
