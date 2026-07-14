@@ -407,7 +407,7 @@ QLineEdit:focus, QTextEdit:focus {{
 }}
 
 QLineEdit::placeholder, QTextEdit::placeholder {{
-    color: {c["textSubtle"]};
+    color: {c["textMuted"]};
 }}
 
 QTextEdit {{ line-height: 1.6; }}
