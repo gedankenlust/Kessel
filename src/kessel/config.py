@@ -42,8 +42,6 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="KESSEL_",
-        env_file=".env",
-        env_file_encoding="utf-8",
         extra="ignore",
     )
 
@@ -89,6 +87,11 @@ class Settings(BaseSettings):
         # Harden already-existing directories as well (Unix-only).
         with contextlib.suppress(OSError):
             self.data_dir.chmod(0o700)
+
+
+def _escape_toml_string(value: str) -> str:
+    """Escape a string for safe inclusion in a TOML double-quoted literal."""
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r")
 
 
 def _write_default_config(path: Path) -> None:
@@ -160,18 +163,18 @@ def save_config(settings: Settings, language: str = "en") -> None:
     data_dir = str(Path(str(settings.data_dir)).expanduser())
     lines = [
         "# Kessel configuration\n",
-        f'data_dir = "{data_dir}"\n\n',
+        f'data_dir = "{_escape_toml_string(data_dir)}"\n\n',
         "[ollama]\n",
-        f'ollama_url = "{settings.ollama_url}"\n',
-        f'embedding_model = "{settings.embedding_model}"\n',
-        f'chat_model = "{settings.chat_model}"\n\n',
+        f'ollama_url = "{_escape_toml_string(settings.ollama_url)}"\n',
+        f'embedding_model = "{_escape_toml_string(settings.embedding_model)}"\n',
+        f'chat_model = "{_escape_toml_string(settings.chat_model)}"\n\n',
         "[chunking]\n",
         f"chunk_size = {settings.chunk_size}\n",
         f"chunk_overlap = {settings.chunk_overlap}\n\n",
         "[search]\n",
         f"top_k = {settings.search_top_k}\n\n",
         "[ui]\n",
-        f'language = "{language}"\n',
+        f'language = "{_escape_toml_string(language)}"\n',
     ]
     DEFAULT_CONFIG_PATH.write_text("".join(lines), encoding="utf-8")
 

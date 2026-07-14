@@ -86,7 +86,7 @@ kessel status
 
 ## Configuration
 
-Settings are stored centrally in `~/.kessel/config.toml`. You can edit the file by hand or change values in the app's **Settings** dialog. Environment variables and a project-level `.env` file still work as a fallback.
+Settings are stored centrally in `~/.kessel/config.toml`. You can edit the file by hand or change values in the app's **Settings** dialog. Environment variables (`KESSEL_*`) still work as an override.
 
 | Variable | Description | Default |
 |---|---|---|
