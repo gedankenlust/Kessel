@@ -590,6 +590,22 @@ class Worker(QThread):
             sources = self._store.list_sources()
             return [(source, self._store.count_source(source)) for source in sources]
 
+        if self.task == "reingest":
+            source: str = self.kwargs["source"]
+            self._store.delete_source(source)
+            path = Path(source)
+            if path.exists():
+                chunks = ingest_file(path)
+            elif is_url(source):
+                chunks = ingest_url(source)
+            else:
+                return 0
+            if not chunks:
+                return 0
+            embeddings = self._embedder.embed_batch([c.content for c in chunks])
+            buckets = assign_buckets(chunks, embeddings, store=self._store, embedder=self._embedder)
+            return len(self._store.add(chunks, embeddings, buckets=buckets))
+
         return None
 
 
@@ -1404,12 +1420,33 @@ class KesselWindow(QMainWindow):
         text_layout.addWidget(count_label)
         layout.addLayout(text_layout, 1)
 
+        can_reingest = Path(source).exists() or is_url(source)
+        reingest_btn = QPushButton(t("library.reingest"))
+        reingest_btn.setObjectName("secondary")
+        reingest_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        reingest_btn.setEnabled(can_reingest)
+        reingest_btn.clicked.connect(lambda checked=False, s=source: self._on_reingest_source(s))
+        layout.addWidget(reingest_btn)
+
         delete_btn = QPushButton(t("library.delete"))
         delete_btn.setObjectName("dangerButton")
         delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         delete_btn.clicked.connect(lambda checked=False, s=source: self._on_delete_source(s))
         layout.addWidget(delete_btn)
         return card
+
+    def _on_reingest_source(self, source: str) -> None:
+        reply = QMessageBox.question(
+            self,
+            t("library.reingest"),
+            t("library.reingest_confirm", source=source),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        self._set_loading("library", True)
+        self._run_worker("reingest", source=source)
 
     def _on_delete_source(self, source: str) -> None:
         reply = QMessageBox.question(
@@ -1770,6 +1807,10 @@ class KesselWindow(QMainWindow):
             self._update_stats(result)
         elif task == "library":
             self._display_library(result)
+        elif task == "reingest":
+            self._show_toast(t("toast.saved", count=result), kind="success")
+            self._on_refresh_library()
+            self._refresh_stats()
 
     def _handle_error(self, task: str) -> None:
         if task == "chat":
