@@ -13,6 +13,7 @@ from PySide6.QtGui import QColor, QFont, QKeySequence, QShortcut
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QDialog,
     QFileDialog,
     QFrame,
@@ -35,7 +36,7 @@ from kessel.buckets import assign_buckets, list_buckets, refine_all_bucket_names
 from kessel.chat_history import clear_history, get_messages
 from kessel.config import get_settings
 from kessel.embeddings import EmbeddingClient, EmbeddingError
-from kessel.i18n import t
+from kessel.i18n import current_language, set_language, t
 from kessel.ingest import (
     ingest_directory,
     ingest_file,
@@ -146,12 +147,12 @@ QPushButton#navButton:hover {{
 }}
 
 QPushButton#navButton:checked {{
-    background-color: {c["primary"]}10;
-    color: {c["primary"]};
+    background-color: {c["surfaceHover"]};
+    color: {c["text"]};
 }}
 
 QPushButton#navButton:checked:hover {{
-    background-color: {c["primary"]}18;
+    background-color: {c["border"]};
 }}
 
 QLabel#navIcon {{
@@ -164,6 +165,56 @@ QLabel#navLabel {{
     background-color: transparent;
     font-weight: 600;
     font-size: 13px;
+}}
+
+QPushButton#themeChip {{
+    background-color: {c["surfaceHover"]};
+    color: {c["textMuted"]};
+    border: 1px solid {c["border"]};
+    border-radius: 20px;
+    padding: 8px 14px;
+    font-weight: 600;
+    font-size: 12px;
+}}
+
+QPushButton#themeChip:hover {{
+    background-color: {c["border"]};
+    color: {c["text"]};
+}}
+
+QPushButton#themeChip:checked {{
+    background-color: {c["primary"]}10;
+    border-color: {c["primary"]}40;
+    color: {c["primary"]};
+}}
+
+QFrame#dangerCard {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["error"]}30;
+    border-radius: 12px;
+}}
+
+QLabel#dangerTitle {{
+    color: {c["error"]};
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}}
+
+QPushButton#dangerButton {{
+    background-color: {c["error"]};
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-weight: 600;
+    font-size: 12px;
+}}
+
+QPushButton#dangerButton:hover {{
+    background-color: {c["error"]};
+    opacity: 0.85;
 }}
 
 /* Header */
@@ -518,6 +569,8 @@ class SettingsDialog(QDialog):
         self._embedding_model_input: QLineEdit
         self._chat_model_input: QLineEdit
         self._chunk_input: QSpinBox
+        self._language_input: QComboBox
+        self._data_cleared = False
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -554,7 +607,38 @@ class SettingsDialog(QDialog):
         self._chunk_input.setValue(self._settings.chunk_size)
         form.addWidget(self._chunk_input)
 
+        lang_label = QLabel(t("settings.language"))
+        lang_label.setObjectName("hintLabel")
+        form.addWidget(lang_label)
+        self._language_input = QComboBox()
+        self._language_input.addItem("English", "en")
+        self._language_input.addItem("Deutsch", "de")
+        current_lang = current_language()
+        index = self._language_input.findData(current_lang)
+        if index >= 0:
+            self._language_input.setCurrentIndex(index)
+        form.addWidget(self._language_input)
+
         layout.addWidget(card)
+
+        danger = QFrame()
+        danger.setObjectName("dangerCard")
+        danger_layout = QVBoxLayout(danger)
+        danger_layout.setContentsMargins(20, 20, 20, 20)
+        danger_layout.setSpacing(12)
+        danger_title = QLabel(t("settings.danger_zone"))
+        danger_title.setObjectName("dangerTitle")
+        danger_layout.addWidget(danger_title)
+        danger_hint = QLabel(t("settings.clear_confirm"))
+        danger_hint.setObjectName("hintLabel")
+        danger_hint.setWordWrap(True)
+        danger_layout.addWidget(danger_hint)
+        clear_btn = QPushButton(t("settings.clear_all"))
+        clear_btn.setObjectName("dangerButton")
+        clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        clear_btn.clicked.connect(self._clear_all_data)
+        danger_layout.addWidget(clear_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(danger)
 
         buttons = QHBoxLayout()
         buttons.addStretch()
@@ -584,6 +668,7 @@ class SettingsDialog(QDialog):
                 "KESSEL_EMBEDDING_MODEL": self._embedding_model_input.text().strip(),
                 "KESSEL_CHAT_MODEL": self._chat_model_input.text().strip(),
                 "KESSEL_CHUNK_SIZE": str(self._chunk_input.value()),
+                "KESSEL_LANGUAGE": self._language_input.currentData(),
             }
 
             existing: dict[str, int] = {}
@@ -603,9 +688,30 @@ class SettingsDialog(QDialog):
             for key, value in updates.items():
                 os.environ[key] = value
 
+            set_language(updates["KESSEL_LANGUAGE"])
             self.accept()
         except Exception as exc:
             QMessageBox.critical(self, "Error", f"Could not save settings: {exc}")
+
+    def _clear_all_data(self) -> None:
+        reply = QMessageBox.question(
+            self,
+            t("settings.danger_zone"),
+            t("settings.clear_confirm"),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            DocumentStore().reset()
+            clear_history()
+            self._data_cleared = True
+        except Exception as exc:
+            QMessageBox.critical(self, "Error", f"Could not clear data: {exc}")
+
+    def data_was_cleared(self) -> bool:
+        return self._data_cleared
 
 
 class KesselWindow(QMainWindow):
@@ -765,16 +871,16 @@ class KesselWindow(QMainWindow):
         layout.addStretch()
 
         self._theme_btn = QPushButton()
-        self._theme_btn.setObjectName("navButton")
+        self._theme_btn.setObjectName("themeChip")
         self._theme_btn.setCheckable(True)
         self._theme_btn.setChecked(self._dark_mode)
         self._theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._theme_btn.setToolTip("Toggle dark mode")
+        self._theme_btn.setToolTip(t("nav.toggle_theme"))
         self._theme_btn.clicked.connect(self._toggle_theme)
         theme_layout = QHBoxLayout(self._theme_btn)
-        theme_layout.setContentsMargins(10, 0, 12, 0)
-        theme_layout.setSpacing(10)
-        self._theme_icon = _icon("sun" if not self._dark_mode else "moon", 18)
+        theme_layout.setContentsMargins(8, 0, 12, 0)
+        theme_layout.setSpacing(8)
+        self._theme_icon = _icon("sun" if not self._dark_mode else "moon", 16)
         self._theme_icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._theme_label = QLabel(
             t("nav.light_mode") if not self._dark_mode else t("nav.dark_mode")
@@ -1244,6 +1350,10 @@ class KesselWindow(QMainWindow):
         dialog = SettingsDialog(self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._show_toast(t("toast.settings_saved"), kind="success")
+            self._show_toast(t("settings.restart_required"), kind="info", duration_ms=5000)
+            if dialog.data_was_cleared():
+                self._refresh_stats()
+                self._load_chat_history()
 
     def _run_worker(self, task: str, **kwargs: Any) -> Worker:
         worker = Worker(task, **kwargs)
@@ -1568,14 +1678,28 @@ class KesselWindow(QMainWindow):
         return card
 
 
+def _system_font() -> QFont:
+    """Use the platform's system font on macOS, otherwise a clean sans-serif fallback."""
+    font = QFont(".AppleSystemUIFont", 13)
+    if not QFont(font).exactMatch():
+        font = QFont("Segoe UI", 13)
+        font.setStyleHint(QFont.StyleHint.SansSerif)
+    return font
+
+
 def run_desktop() -> None:
     """Start the desktop application."""
+    env_path = Path(".env")
+    if env_path.exists():
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.strip().startswith("#"):
+                key, value = line.split("=", 1)
+                if key.strip() == "KESSEL_LANGUAGE":
+                    set_language(value.strip())
+                    break
+
     app = QApplication(sys.argv)
-
-    body_font = QFont("Inter", 13)
-    body_font.setStyleHint(QFont.StyleHint.SansSerif)
-    app.setFont(body_font)
-
+    app.setFont(_system_font())
     app.setStyleSheet(_stylesheet(dark=False))
 
     window = KesselWindow()

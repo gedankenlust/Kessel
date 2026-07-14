@@ -21,6 +21,7 @@ class I18n:
             "nav.settings": "Settings",
             "nav.dark_mode": "Dark",
             "nav.light_mode": "Light",
+            "nav.toggle_theme": "Toggle dark mode",
             "header.add": "Add",
             "header.add_sub": "Text, files or web pages",
             "header.search": "Search",
@@ -62,6 +63,11 @@ class I18n:
             "settings.embedding_model": "Embedding model",
             "settings.chat_model": "Chat model",
             "settings.chunk_size": "Chunk size",
+            "settings.language": "Language",
+            "settings.restart_required": "Restart the app to apply the language.",
+            "settings.danger_zone": "Danger zone",
+            "settings.clear_all": "Clear all data",
+            "settings.clear_confirm": "This deletes all saved entries, topics and chat history. Continue?",
             "settings.cancel": "Cancel",
             "settings.save": "Save",
             "drop.here": "Drop files here",
@@ -84,6 +90,7 @@ class I18n:
             "nav.settings": "Einstellungen",
             "nav.dark_mode": "Dunkel",
             "nav.light_mode": "Hell",
+            "nav.toggle_theme": "Hell/Dunkel umschalten",
             "header.add": "Hinzufügen",
             "header.add_sub": "Texte, Dateien oder Webseiten",
             "header.search": "Suche",
@@ -125,6 +132,11 @@ class I18n:
             "settings.embedding_model": "Embedding-Modell",
             "settings.chat_model": "Chat-Modell",
             "settings.chunk_size": "Chunk-Größe",
+            "settings.language": "Sprache",
+            "settings.restart_required": "Starte die App neu, um die Sprache anzuwenden.",
+            "settings.danger_zone": "Gefahrenbereich",
+            "settings.clear_all": "Alle Daten löschen",
+            "settings.clear_confirm": "Das löscht alle gespeicherten Einträge, Themen und den Chat-Verlauf. Fortfahren?",
             "settings.cancel": "Abbrechen",
             "settings.save": "Speichern",
             "drop.here": "Dateien hier ablegen",
@@ -141,6 +153,10 @@ class I18n:
 
     def __init__(self, lang: str | None = None) -> None:
         self.lang = self._resolve_language(lang)
+
+    @classmethod
+    def available_languages(cls) -> list[str]:
+        return list(cls._translations.keys())
 
     @classmethod
     def _resolve_language(cls, lang: str | None) -> str:

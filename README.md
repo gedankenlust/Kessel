@@ -11,6 +11,7 @@
 - **RAG-Chat** – Stelle Fragen an deinen gespeicherten Wissensbestand, mit Quellenangaben.
 - **Chat-Verlauf** – Gespräche werden gespeichert und sind nach Neustart wieder da.
 - **Dark Mode** – Umschaltbar zwischen hellem und dunklem Erscheinungsbild.
+- **Mehrsprachig** – Oberfläche auf Englisch oder Deutsch.
 - **Viele Formate** – TXT, Markdown, Code-Dateien, PDF, DOCX, CSV.
 - **Web-Import** – Webseiten direkt in den Kessel werfen.
 - **Drag & Drop** – Dateien und Ordner in die Desktop-App ziehen.
@@ -88,12 +89,14 @@ Kessel liest Einstellungen aus Umgebungsvariablen oder einer `.env`-Datei im Pro
 | `KESSEL_EMBEDDING_MODEL` | Embedding-Modell | `nomic-embed-text` |
 | `KESSEL_CHAT_MODEL` | Chat-Modell | `llama3.1` |
 | `KESSEL_CHUNK_SIZE` | Chunk-Größe | `512` |
+| `KESSEL_LANGUAGE` | Oberflächensprache (`en` oder `de`) | `en` |
 
 Beispiel `.env`:
 
 ```bash
 KESSEL_EMBEDDING_MODEL=nomic-embed-text
 KESSEL_CHAT_MODEL=llama3.2
+KESSEL_LANGUAGE=de
 ```
 
 In der Desktop-App kannst du die Einstellungen auch direkt über den Reiter **Einstellungen** anpassen.
