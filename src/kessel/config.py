@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     # Pfade
     data_dir: Path = DEFAULT_DATA_DIR
 
+    def model_post_init(self, __context: Any) -> None:
+        """Expand ~ in data_dir after pydantic has built the object."""
+        self.data_dir = Path(str(self.data_dir)).expanduser()
+
     # Ollama
     ollama_url: str = "http://localhost:11434"
     embedding_model: str = "nomic-embed-text"
@@ -136,6 +140,8 @@ def load_config() -> str | None:
     for py_key, env_key in _ENV_KEY_MAP.items():
         value = flat.get(py_key)
         if value is not None:
+            if py_key == "data_dir":
+                value = str(Path(str(value)).expanduser())
             os.environ[env_key] = str(value)
 
     language = flat.get("ui_language", "en")
@@ -147,9 +153,10 @@ def load_config() -> str | None:
 def save_config(settings: Settings, language: str = "en") -> None:
     """Persist current settings to ~/.kessel/config.toml."""
     DEFAULT_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    data_dir = str(Path(str(settings.data_dir)).expanduser())
     lines = [
         "# Kessel configuration\n",
-        f'data_dir = "{settings.data_dir}"\n\n',
+        f'data_dir = "{data_dir}"\n\n',
         "[ollama]\n",
         f'ollama_url = "{settings.ollama_url}"\n',
         f'embedding_model = "{settings.embedding_model}"\n',
