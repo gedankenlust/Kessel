@@ -11,7 +11,7 @@
 - **RAG-Chat** – Stelle Fragen an deinen gespeicherten Wissensbestand, mit Quellenangaben.
 - **Chat-Verlauf** – Gespräche werden gespeichert und sind nach Neustart wieder da.
 - **Dark Mode** – Umschaltbar zwischen hellem und dunklem Erscheinungsbild.
-- **Viele Formate** – TXT, Markdown, Code-Dateien, PDF, DOCX.
+- **Viele Formate** – TXT, Markdown, Code-Dateien, PDF, DOCX, CSV.
 - **Web-Import** – Webseiten direkt in den Kessel werfen.
 - **Drag & Drop** – Dateien und Ordner in die Desktop-App ziehen.
 - **Lokal & privat** – Läuft über [Ollama](https://ollama.com) auf deinem Rechner. Deine Daten verlassen niemals dein Gerät.

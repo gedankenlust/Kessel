@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import re
 from pathlib import Path
 from typing import Protocol
@@ -104,10 +105,26 @@ class DocxExtractor:
         return "\n".join(paragraph.text for paragraph in doc.paragraphs)
 
 
+class CsvExtractor:
+    """Extraktor für CSV-Dateien."""
+
+    def can_handle(self, path: Path) -> bool:
+        return path.suffix.lower() == ".csv"
+
+    def extract(self, path: Path) -> str:
+        rows: list[str] = []
+        with path.open("r", encoding="utf-8", errors="replace", newline="") as f:
+            reader = csv.reader(f)
+            for row in reader:
+                rows.append(" | ".join(cell.strip() for cell in row if cell.strip()))
+        return "\n".join(rows)
+
+
 # Reihenfolge ist wichtig: spezifische zuerst.
 EXTRACTORS: list[TextExtractor] = [
     PdfExtractor(),
     DocxExtractor(),
+    CsvExtractor(),
     PlainTextExtractor(),
 ]
 

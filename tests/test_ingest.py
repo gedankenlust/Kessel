@@ -51,6 +51,15 @@ def test_ingest_directory(tmp_path: Path) -> None:
     assert "Beta" in contents
 
 
+def test_extract_csv(tmp_path: Path) -> None:
+    file_path = tmp_path / "data.csv"
+    file_path.write_text("Name,Alter,Ort\nAlice,30,Berlin\nBob,25,München\n")
+    text = extract_text(file_path)
+    assert "Alice" in text
+    assert "Berlin" in text
+    assert "München" in text
+
+
 def test_extract_text_unsupported(tmp_path: Path) -> None:
     file_path = tmp_path / "image.png"
     file_path.write_bytes(b"\x89PNG")
