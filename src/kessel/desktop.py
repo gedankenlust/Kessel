@@ -685,6 +685,16 @@ class SettingsDialog(QDialog):
             setattr(self, f"_{attr}_input", line)
             form.addWidget(line)
 
+        self._ollama_warning = QLabel("")
+        self._ollama_warning.setWordWrap(True)
+        is_dark = self.palette().color(self.palette().ColorRole.Window).lightness() < 128
+        error_color = "#ef4444" if is_dark else "#dc2626"
+        self._ollama_warning.setStyleSheet(f"color: {error_color}; font-size: 12px;")
+        self._ollama_warning.hide()
+        form.addWidget(self._ollama_warning)
+        self._ollama_url_input.textChanged.connect(self._update_ollama_warning)
+        self._update_ollama_warning(self._ollama_url_input.text())
+
         data_label = QLabel(t("settings.data_folder"))
         data_label.setObjectName("hintLabel")
         form.addWidget(data_label)
@@ -777,6 +787,15 @@ class SettingsDialog(QDialog):
             self.accept()
         except Exception as exc:
             QMessageBox.critical(self, t("dialog.error"), t("settings.save_error", error=str(exc)))
+
+    def _update_ollama_warning(self, text: str) -> None:
+        parsed = urlparse(text)
+        host = (parsed.hostname or "").lower()
+        if host not in ("localhost", "127.0.0.1"):
+            self._ollama_warning.setText(t("settings.remote_ollama_warning"))
+            self._ollama_warning.show()
+        else:
+            self._ollama_warning.hide()
 
     def _open_data_folder(self) -> None:
         self._settings.ensure_dirs()
