@@ -7,10 +7,12 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import markdown
 from PySide6.QtCore import (
     QEasingCurve,
+    QEvent,
     QPropertyAnimation,
     QSettings,
     Qt,
@@ -1481,6 +1483,15 @@ class KesselWindow(QMainWindow):
             if key == Qt.Key.Key_Return and not (modifiers & Qt.KeyboardModifier.ShiftModifier):
                 self._on_chat()
                 return True
+        if event.type() == QEvent.Type.MouseButtonPress:
+            result = getattr(source, "_kessel_result", None)
+            if result is not None:
+                self._on_search_result_clicked(result)
+                return True
+            topic = getattr(source, "_kessel_topic", None)
+            if topic is not None:
+                self._on_topic_clicked(topic)
+                return True
         return super().eventFilter(source, event)
 
     def _load_chat_history(self) -> None:
@@ -1928,7 +1939,22 @@ class KesselWindow(QMainWindow):
             expand_btn.toggled.connect(toggle)
             layout.addWidget(expand_btn)
 
+        card._kessel_result = result  # type: ignore[attr-defined]
+        card.installEventFilter(self)
         return card
+
+    def _on_search_result_clicked(self, result: Any) -> None:
+        """Open the source file, URL or show the full chunk text."""
+        source = result.chunk.source or ""
+        path = Path(source)
+        if path.exists():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.resolve())))
+            return
+        parsed = urlparse(source)
+        if parsed.scheme in {"http", "https"}:
+            QDesktopServices.openUrl(QUrl(source))
+            return
+        QMessageBox.information(self, t("sources.source"), result.chunk.content)
 
     def _build_badge(self, text: str, secondary: bool = False, accent: bool = False) -> QFrame:
         badge = QFrame()
@@ -1985,7 +2011,16 @@ class KesselWindow(QMainWindow):
         count_label.setObjectName("topicCount")
         text_layout.addWidget(count_label)
         layout.addLayout(text_layout, 1)
+
+        card._kessel_topic = name  # type: ignore[attr-defined]
+        card.installEventFilter(self)
         return card
+
+    def _on_topic_clicked(self, name: str) -> None:
+        """Filter search to the selected topic bucket."""
+        self._search_bucket.setCurrentIndex(self._search_bucket.findData(name))
+        self._select_page("search")
+        self._on_search()
 
 
 def _system_font() -> QFont:
