@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import re
 import sys
+import threading
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlparse
@@ -522,6 +523,9 @@ class Worker(QThread):
     error = Signal(str)
     progress = Signal(str)
 
+    # Serialize concurrent write access to ChromaDB to avoid corruption.
+    _store_lock = threading.Lock()
+
     def __init__(self, task: str, **kwargs: Any) -> None:
         super().__init__()
         self.task = task
@@ -531,7 +535,8 @@ class Worker(QThread):
 
     def run(self) -> None:
         try:
-            result = self._execute()
+            with Worker._store_lock:
+                result = self._execute()
             self.finished.emit(result)
         except (EmbeddingError, ChatError) as exc:
             self.error.emit(str(exc))
