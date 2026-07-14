@@ -226,8 +226,31 @@ def chunk_text(
 
 def ingest_file(path: Path) -> list[DocumentChunk]:
     """Liest eine Datei und zerlegt sie in Chunks."""
+    source = str(path.resolve())
+    if path.suffix.lower() == ".csv":
+        return _chunk_csv(path, source=source)
     text = extract_text(path)
-    return chunk_text(text, source=str(path.resolve()))
+    return chunk_text(text, source=source)
+
+
+def _chunk_csv(path: Path, source: str) -> list[DocumentChunk]:
+    """Create one chunk per CSV row so each entry is independently retrievable."""
+    chunks: list[DocumentChunk] = []
+    with path.open("r", encoding="utf-8", errors="replace", newline="") as f:
+        reader = csv.reader(f)
+        for index, row in enumerate(reader):
+            content = " | ".join(cell.strip() for cell in row if cell.strip())
+            if not content:
+                continue
+            chunks.append(
+                DocumentChunk(
+                    id=_chunk_id(source, index, content),
+                    source=source,
+                    content=content,
+                    index=index,
+                )
+            )
+    return chunks
 
 
 def ingest_directory(directory: Path) -> list[DocumentChunk]:
