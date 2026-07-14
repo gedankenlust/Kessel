@@ -8,7 +8,16 @@ from pathlib import Path
 from typing import Any
 
 import markdown
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import (
+    QEasingCurve,
+    QPropertyAnimation,
+    QSettings,
+    Qt,
+    QThread,
+    QTimer,
+    QUrl,
+    Signal,
+)
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QKeySequence, QShortcut
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
@@ -782,15 +791,18 @@ class KesselWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle(t("app.title"))
         self.setMinimumSize(1080, 720)
-        self.resize(1240, 800)
 
+        self._settings = QSettings("kessel", "Kessel")
         self._active_workers: list[Worker] = []
         self._nav_buttons: list[QPushButton] = []
         self._pages: dict[str, QWidget] = {}
-        self._dark_mode = False
+        self._dark_mode = bool(self._settings.value("dark_mode", False))
         self._topics_data: dict[str, int] = {}
         self._search_result_data: list[Any] = []
         self._typing_indicator_row: QHBoxLayout | None = None
+        self._last_page = str(self._settings.value("last_page", "add"))
+
+        self._restore_geometry()
 
         # Forward declarations for mypy.
         self._url_input: QLineEdit
@@ -842,13 +854,27 @@ class KesselWindow(QMainWindow):
 
         self.setAcceptDrops(True)
         self._load_chat_history()
-        self._select_page("add")
+        start_page = self._last_page if self._last_page in self._pages else "add"
+        self._select_page(start_page)
         self._setup_shortcuts()
 
     def resizeEvent(self, event: Any) -> None:
         super().resizeEvent(event)
         if hasattr(self, "_drop_overlay"):
             self._drop_overlay.setGeometry(self.centralWidget().rect())
+
+    def _restore_geometry(self) -> None:
+        saved = self._settings.value("geometry")
+        if isinstance(saved, bytes):
+            self.restoreGeometry(saved)
+        else:
+            self.resize(1240, 800)
+
+    def closeEvent(self, event: Any) -> None:
+        self._settings.setValue("geometry", self.saveGeometry())
+        self._settings.setValue("dark_mode", self._dark_mode)
+        self._settings.setValue("last_page", self._last_page)
+        super().closeEvent(event)
 
     def _build_drop_overlay(self) -> QFrame:
         frame = QFrame()
@@ -974,6 +1000,7 @@ class KesselWindow(QMainWindow):
 
     def _toggle_theme(self) -> None:
         self._dark_mode = not self._dark_mode
+        self._settings.setValue("dark_mode", self._dark_mode)
         self._theme_btn.setChecked(self._dark_mode)
         self._theme_icon.load(str(_ICON_DIR / ("moon.svg" if self._dark_mode else "sun.svg")))
         self._theme_label.setText(t("nav.dark_mode") if self._dark_mode else t("nav.light_mode"))
@@ -1025,6 +1052,7 @@ class KesselWindow(QMainWindow):
         return frame
 
     def _select_page(self, key: str) -> None:
+        self._last_page = key
         titles = {
             "add": (t("header.add"), t("header.add_sub")),
             "search": (t("header.search"), t("header.search_sub")),
@@ -1987,7 +2015,10 @@ def run_desktop() -> None:
 
     app = QApplication(sys.argv)
     app.setFont(_system_font())
-    app.setStyleSheet(_stylesheet(dark=False))
+
+    startup_settings = QSettings("kessel", "Kessel")
+    dark_mode = bool(startup_settings.value("dark_mode", False))
+    app.setStyleSheet(_stylesheet(dark=dark_mode))
 
     window = KesselWindow()
     window.show()
