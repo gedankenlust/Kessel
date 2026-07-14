@@ -1,0 +1,50 @@
+"""Tests für URL-Ingestion."""
+
+from unittest.mock import MagicMock, patch
+
+from kessel.ingest import fetch_url, ingest_url, is_url
+
+
+@patch("kessel.ingest.requests.get")
+def test_fetch_url(mock_get: MagicMock) -> None:
+    mock_response = MagicMock()
+    html = """
+    <html><head><title>Test Artikel</title></head>
+    <body>
+        <nav>Navigation</nav>
+        <main>
+            <h1>Willkommen</h1>
+            <p>Dies ist ein Test-Artikel ueber Python.</p>
+        </main>
+        <footer>Fusszeile</footer>
+    </body></html>
+    """
+    mock_response.content = html.encode("utf-8")
+    mock_response.raise_for_status = MagicMock()
+    mock_get.return_value = mock_response
+
+    text = fetch_url("https://example.com/artikel")
+    assert "Test Artikel" in text
+    assert "Python" in text
+    assert "Navigation" not in text
+    assert "Fusszeile" not in text
+
+
+def test_is_url() -> None:
+    assert is_url("https://example.com")
+    assert is_url("http://localhost:8000/page")
+    assert not is_url("/path/to/file.txt")
+    assert not is_url("nur ein text")
+
+
+@patch("kessel.ingest.requests.get")
+def test_ingest_url(mock_get: MagicMock) -> None:
+    mock_response = MagicMock()
+    mock_response.content = b"<html><body><p>Python ist eine Programmiersprache.</p></body></html>"
+    mock_response.raise_for_status = MagicMock()
+    mock_get.return_value = mock_response
+
+    chunks = ingest_url("https://example.com/python")
+    assert len(chunks) >= 1
+    assert chunks[0].source == "https://example.com/python"
+    assert "Python" in chunks[0].content

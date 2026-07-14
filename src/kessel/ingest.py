@@ -1,0 +1,280 @@
+"""Dokumenten-Ingestion: Extraktion, Normalisierung und Chunking."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Protocol
+from urllib.parse import urlparse
+
+import fitz  # PyMuPDF
+import requests
+from bs4 import BeautifulSoup
+from docx import Document as DocxDocument
+
+from kessel.config import get_settings
+from kessel.models import DocumentChunk
+
+
+class TextExtractor(Protocol):
+    """Protokoll für dateitypspezifische Text-Extraktoren."""
+
+    def can_handle(self, path: Path) -> bool:
+        """True, wenn der Extraktor für diese Datei zuständig ist."""
+        ...
+
+    def extract(self, path: Path) -> str:
+        """Liest den Textinhalt der Datei aus."""
+        ...
+
+
+class PlainTextExtractor:
+    """Extraktor für reine Textdateien (md, txt, Code, etc.)."""
+
+    EXTENSIONS = {
+        ".txt",
+        ".md",
+        ".markdown",
+        ".py",
+        ".js",
+        ".jsx",
+        ".ts",
+        ".tsx",
+        ".html",
+        ".htm",
+        ".css",
+        ".json",
+        ".yaml",
+        ".yml",
+        ".toml",
+        ".ini",
+        ".cfg",
+        ".sh",
+        ".bash",
+        ".zsh",
+        ".fish",
+        ".rb",
+        ".go",
+        ".rs",
+        ".java",
+        ".kt",
+        ".c",
+        ".cpp",
+        ".h",
+        ".hpp",
+        ".cs",
+        ".swift",
+        ".php",
+        ".sql",
+        ".r",
+        ".scala",
+        ".pl",
+        ".pm",
+    }
+
+    def can_handle(self, path: Path) -> bool:
+        return path.suffix.lower() in self.EXTENSIONS
+
+    def extract(self, path: Path) -> str:
+        return path.read_text(encoding="utf-8", errors="replace")
+
+
+class PdfExtractor:
+    """Extraktor für PDF-Dateien über PyMuPDF."""
+
+    def can_handle(self, path: Path) -> bool:
+        return path.suffix.lower() == ".pdf"
+
+    def extract(self, path: Path) -> str:
+        text_parts: list[str] = []
+        with fitz.open(path) as doc:
+            for page in doc:
+                text_parts.append(page.get_text())
+        return "\n".join(text_parts)
+
+
+class DocxExtractor:
+    """Extraktor für Word-Dokumente."""
+
+    def can_handle(self, path: Path) -> bool:
+        return path.suffix.lower() in {".docx", ".doc"}
+
+    def extract(self, path: Path) -> str:
+        doc = DocxDocument(str(path))
+        return "\n".join(paragraph.text for paragraph in doc.paragraphs)
+
+
+# Reihenfolge ist wichtig: spezifische zuerst.
+EXTRACTORS: list[TextExtractor] = [
+    PdfExtractor(),
+    DocxExtractor(),
+    PlainTextExtractor(),
+]
+
+
+def extract_text(path: Path) -> str:
+    """Extrahiert Text aus einer Datei."""
+    if not path.is_file():
+        raise FileNotFoundError(f"Datei nicht gefunden: {path}")
+
+    for extractor in EXTRACTORS:
+        if extractor.can_handle(path):
+            return extractor.extract(path)
+
+    supported = sorted({ext for ex in EXTRACTORS for ext in getattr(ex, "EXTENSIONS", {})})
+    supported.extend([".pdf", ".docx", ".doc"])
+    raise ValueError(
+        f"Nicht unterstütztes Dateiformat: {path.suffix}. "
+        f"Unterstützt werden: {', '.join(sorted(set(supported)))}"
+    )
+
+
+def normalize_text(text: str) -> str:
+    """Bereinigt Text für die weitere Verarbeitung."""
+    # Mehrfache Leerzeilen reduzieren
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    # Führende/Ende-Leerzeichen pro Zeile und Gesamt
+    text = "\n".join(line.strip() for line in text.splitlines())
+    return text.strip()
+
+
+def chunk_text(
+    text: str,
+    source: str,
+    chunk_size: int | None = None,
+    chunk_overlap: int | None = None,
+) -> list[DocumentChunk]:
+    """Zerlegt Text in überlappende Chunks.
+
+    Strategie:
+      1. Versuche, an Absatzgrenzen zu splitten.
+      2. Falls Absätze zu lang sind, an Satzgrenzen.
+      3. Falls nötig, an Wortgrenzen.
+    """
+    settings = get_settings()
+    size = chunk_size if chunk_size is not None else settings.chunk_size
+    overlap = chunk_overlap if chunk_overlap is not None else settings.chunk_overlap
+
+    text = normalize_text(text)
+    if not text:
+        return []
+
+    # Falls der ganze Text in einen Chunk passt, kurzschließen.
+    if len(text) <= size:
+        return [
+            DocumentChunk(
+                id=_chunk_id(source, 0, text),
+                source=source,
+                content=text,
+                index=0,
+            )
+        ]
+
+    separators = ["\n\n", ". ", "? ", "! ", "\n", " "]
+    chunks: list[DocumentChunk] = []
+    index = 0
+    start = 0
+
+    while start < len(text):
+        end = min(start + size, len(text))
+
+        if end < len(text):
+            # Suche den besten Split-Punkt vor dem Ende.
+            split_at = end
+            for sep in separators:
+                pos = text.rfind(sep, start + size // 2, end)
+                if pos != -1:
+                    split_at = pos + len(sep.rstrip())
+                    break
+            end = split_at
+
+        chunk_text_str = text[start:end].strip()
+        if chunk_text_str:
+            chunks.append(
+                DocumentChunk(
+                    id=_chunk_id(source, index, chunk_text_str),
+                    source=source,
+                    content=chunk_text_str,
+                    index=index,
+                )
+            )
+            index += 1
+
+        # Nächster Start mit Überlappung, aber nie rückwärts.
+        step = max(1, end - start - overlap)
+        start += step
+
+    return chunks
+
+
+def ingest_file(path: Path) -> list[DocumentChunk]:
+    """Liest eine Datei und zerlegt sie in Chunks."""
+    text = extract_text(path)
+    return chunk_text(text, source=str(path.resolve()))
+
+
+def ingest_directory(directory: Path) -> list[DocumentChunk]:
+    """Liest alle unterstützten Dateien in einem Verzeichnis rekursiv."""
+    all_chunks: list[DocumentChunk] = []
+    for path in sorted(directory.rglob("*")):
+        if path.is_file() and any(ex.can_handle(path) for ex in EXTRACTORS):
+            try:
+                all_chunks.extend(ingest_file(path))
+            except Exception as exc:
+                # Fehlerhafte Dateien überspringen, aber melden.
+                print(f"Warnung: konnte {path} nicht einlesen: {exc}")
+    return all_chunks
+
+
+def ingest_text(text: str, source: str = "cli") -> list[DocumentChunk]:
+    """Verarbeitet beliebigen Rohtext."""
+    return chunk_text(text, source=source)
+
+
+def _chunk_id(source: str, index: int, content: str) -> str:
+    """Erzeugt eine stabile Chunk-ID aus Quelle, Index und Inhalt."""
+    from hashlib import sha256
+
+    data = f"{source}:{index}:{content}".encode()
+    return sha256(data).hexdigest()[:16]
+
+
+def fetch_url(url: str, timeout: int = 15) -> str:
+    """Holt den Textinhalt einer Webseite."""
+    try:
+        response = requests.get(url, timeout=timeout, headers={"User-Agent": "Kessel/1.0"})
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        raise ValueError(f"Konnte URL nicht laden: {url}. Fehler: {exc}") from exc
+
+    soup = BeautifulSoup(response.content, "html.parser")
+
+    # Skripte, Styles und Navigations-Elemente entfernen.
+    for element in soup(["script", "style", "nav", "footer", "header", "aside"]):
+        element.decompose()
+
+    # Titel extrahieren, falls vorhanden.
+    title = ""
+    if soup.title and soup.title.string:
+        title = soup.title.string.strip()
+
+    # Hauptinhalt bevorzugen.
+    main = soup.find("main") or soup.find("article") or soup.find("body") or soup
+    text = main.get_text(separator="\n", strip=True)
+
+    if title:
+        text = f"# {title}\n\n{text}"
+
+    return normalize_text(text)
+
+
+def is_url(text: str) -> bool:
+    """Prüft, ob ein String wie eine URL aussieht."""
+    parsed = urlparse(text)
+    return bool(parsed.scheme in {"http", "https"} and parsed.netloc)
+
+
+def ingest_url(url: str) -> list[DocumentChunk]:
+    """Importiert eine Webseite in den Kessel."""
+    text = fetch_url(url)
+    return chunk_text(text, source=url)
