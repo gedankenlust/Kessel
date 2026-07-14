@@ -53,5 +53,8 @@ Thumbs.db
 .coverage
 htmlcov/
 
+# Design-system docs are not needed for the app to run
+design-system/
+
 # uv
 # uv.lock is intentionally committed for reproducible installs
