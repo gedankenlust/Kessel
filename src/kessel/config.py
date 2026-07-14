@@ -93,7 +93,9 @@ class Settings(BaseSettings):
 
 def _write_default_config(path: Path) -> None:
     """Schreibt eine Standard-config.toml, falls keine existiert."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with contextlib.suppress(OSError):
+        path.parent.chmod(0o700)
     content = (
         "# Kessel configuration\n"
         "# This file lives in ~/.kessel/config.toml\n\n"
@@ -152,7 +154,9 @@ def load_config() -> str | None:
 
 def save_config(settings: Settings, language: str = "en") -> None:
     """Persist current settings to ~/.kessel/config.toml."""
-    DEFAULT_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    DEFAULT_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with contextlib.suppress(OSError):
+        DEFAULT_CONFIG_PATH.parent.chmod(0o700)
     data_dir = str(Path(str(settings.data_dir)).expanduser())
     lines = [
         "# Kessel configuration\n",
