@@ -7,6 +7,13 @@ import ollama
 from kessel.config import get_settings
 
 
+def _model_matches(required: str, available: set[str]) -> bool:
+    """True if a required model name is present, with or without a :tag suffix."""
+    if required in available:
+        return True
+    return any(a == required or a.startswith(f"{required}:") for a in available)
+
+
 def check_ollama_health() -> tuple[bool, list[str], str | None]:
     """Check whether Ollama is reachable and required models are present.
 
@@ -25,6 +32,6 @@ def check_ollama_health() -> tuple[bool, list[str], str | None]:
     except Exception as exc:
         return False, sorted(required), f"Could not reach Ollama at {settings.ollama_url}: {exc}"
 
-    available = {m.model for m in response.models}
-    missing = [m for m in required if m not in available]
+    available = {m.model for m in response.models if m.model}
+    missing = [m for m in required if not _model_matches(m, available)]
     return not missing, sorted(missing), None
