@@ -1,4 +1,4 @@
-"""PySide6-Desktop-Oberfläche für Kessel."""
+"""PySide6-Desktop-Oberfläche für Kessel — Studio-Dark-Edition."""
 
 from __future__ import annotations
 
@@ -9,12 +9,13 @@ from typing import Any
 
 import markdown
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QFileDialog,
     QFrame,
+    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -25,9 +26,9 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSpinBox,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
-    QTabWidget,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -48,139 +49,279 @@ from kessel.rag import ChatError, chat
 from kessel.search import search
 from kessel.store import DocumentStore
 
-# Hallmark · redesign · genre: modern-minimal · theme: custom
-# light: paper #fafafa · ink #18181b · accent #4f46e5
-# dark: paper #09090b · ink #fafafa · accent #6366f1
+# Studio Dark · Linear/Vercel-inspiriert
+# Hintergrund fast schwarz, violette Akzente, deutliche Hierarchie durch Ebenen.
+STYLESHEET = """
+/* Kessel · Studio Dark */
 
-LIGHT_STYLESHEET = """
-/* Hallmark · redesign · light · genre: modern-minimal */
-* { outline: none; }
+* {
+    outline: none;
+}
 
-QMainWindow { background-color: #fafafa; }
-QWidget { background-color: transparent; color: #18181b; }
+QMainWindow {
+    background-color: #09090b;
+}
 
-KesselWindow #headerFrame { background-color: #ffffff; border-bottom: 1px solid #e4e4e7; }
-KesselWindow #headerTitle { color: #18181b; font-size: 20px; font-weight: 700; letter-spacing: -0.5px; }
-KesselWindow #headerSubtitle { color: #71717a; font-size: 13px; font-weight: 400; }
+QWidget {
+    background-color: transparent;
+    color: #fafafa;
+}
 
-QFrame#card { background-color: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; }
+/* Sidebar */
+KesselWindow #sidebarFrame {
+    background-color: #0f0f12;
+    border-right: 1px solid #18181b;
+}
 
-QTabWidget::pane { border: none; background-color: #fafafa; top: -1px; }
-QTabBar::tab { background-color: transparent; color: #71717a; border: none; border-bottom: 2px solid transparent; padding: 14px 24px; margin-right: 4px; font-weight: 500; font-size: 14px; }
-QTabBar::tab:selected { color: #4f46e5; border-bottom: 2px solid #4f46e5; }
-QTabBar::tab:hover:!selected { color: #3f3f46; }
+KesselWindow #sidebarTitle {
+    color: #fafafa;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.8px;
+}
 
-QPushButton { background-color: #4f46e5; color: #ffffff; border: none; border-radius: 8px; padding: 10px 20px; font-weight: 600; font-size: 13px; }
-QPushButton:hover { background-color: #4338ca; }
-QPushButton:pressed { background-color: #3730a3; }
-QPushButton:disabled { background-color: #e4e4e7; color: #a1a1aa; }
-QPushButton#secondary { background-color: #ffffff; color: #3f3f46; border: 1px solid #d4d4d8; }
-QPushButton#secondary:hover { background-color: #f4f4f5; border-color: #a1a1aa; }
-QPushButton#ghost { background-color: transparent; color: #4f46e5; border: none; }
-QPushButton#ghost:hover { background-color: #eef2ff; }
+KesselWindow #sidebarSubtitle {
+    color: #71717a;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+}
 
-QLineEdit, QTextEdit { background-color: #ffffff; border: 1px solid #e4e4e7; border-radius: 8px; padding: 10px 12px; color: #18181b; font-size: 14px; }
-QLineEdit:focus, QTextEdit:focus { border: 1px solid #4f46e5; }
-QLineEdit::placeholder, QTextEdit::placeholder { color: #a1a1aa; }
+QPushButton#navButton {
+    background-color: transparent;
+    color: #a1a1aa;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-weight: 600;
+    font-size: 14px;
+    text-align: left;
+}
 
-QComboBox { background-color: #ffffff; border: 1px solid #e4e4e7; border-radius: 8px; padding: 8px 12px; min-width: 120px; }
-QComboBox:focus { border: 1px solid #4f46e5; }
+QPushButton#navButton:hover {
+    background-color: #18181b;
+    color: #fafafa;
+}
+
+QPushButton#navButton:checked {
+    background-color: rgba(139, 92, 246, 0.12);
+    color: #c4b5fd;
+}
+
+QPushButton#navButton:checked:hover {
+    background-color: rgba(139, 92, 246, 0.18);
+}
+
+/* Header */
+KesselWindow #headerFrame {
+    background-color: #09090b;
+    border-bottom: 1px solid #18181b;
+}
+
+KesselWindow #headerPageTitle {
+    color: #fafafa;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.4px;
+}
+
+KesselWindow #headerPageSubtitle {
+    color: #71717a;
+    font-size: 13px;
+}
+
+/* Cards */
+QFrame#card {
+    background-color: #15151a;
+    border: 1px solid #1f1f23;
+    border-radius: 14px;
+}
+
+QFrame#cardElevated {
+    background-color: #15151a;
+    border: 1px solid #27272a;
+    border-radius: 14px;
+}
+
+/* Buttons */
+QPushButton {
+    background-color: #8b5cf6;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-weight: 600;
+    font-size: 13px;
+}
+
+QPushButton:hover {
+    background-color: #7c3aed;
+}
+
+QPushButton:pressed {
+    background-color: #6d28d9;
+}
+
+QPushButton:disabled {
+    background-color: #27272a;
+    color: #52525b;
+}
+
+QPushButton#secondary {
+    background-color: #18181b;
+    color: #d4d4d8;
+    border: 1px solid #27272a;
+}
+
+QPushButton#secondary:hover {
+    background-color: #1f1f23;
+    border-color: #3f3f46;
+    color: #fafafa;
+}
+
+QPushButton#ghost {
+    background-color: transparent;
+    color: #a1a1aa;
+    border: none;
+    padding: 8px 12px;
+}
+
+QPushButton#ghost:hover {
+    background-color: #18181b;
+    color: #fafafa;
+}
+
+/* Inputs */
+QLineEdit, QTextEdit {
+    background-color: #0f0f12;
+    border: 1px solid #27272a;
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: #fafafa;
+    font-size: 14px;
+}
+
+QLineEdit:focus, QTextEdit:focus {
+    border: 1px solid #8b5cf6;
+}
+
+QLineEdit::placeholder, QTextEdit::placeholder {
+    color: #52525b;
+}
+
+QTextEdit {
+    line-height: 1.6;
+}
+
+QComboBox {
+    background-color: #0f0f12;
+    border: 1px solid #27272a;
+    border-radius: 10px;
+    padding: 10px 14px;
+    min-width: 120px;
+    color: #fafafa;
+}
+
+QComboBox:focus { border: 1px solid #8b5cf6; }
 QComboBox::drop-down { border: none; width: 24px; }
-QComboBox QAbstractItemView { background-color: #ffffff; border: 1px solid #e4e4e7; border-radius: 8px; selection-background-color: #eef2ff; }
+QComboBox QAbstractItemView {
+    background-color: #15151a;
+    border: 1px solid #27272a;
+    border-radius: 10px;
+    color: #fafafa;
+    selection-background-color: rgba(139, 92, 246, 0.2);
+}
 
-QSpinBox { background-color: #ffffff; border: 1px solid #e4e4e7; border-radius: 8px; padding: 8px 12px; }
+QSpinBox {
+    background-color: #0f0f12;
+    border: 1px solid #27272a;
+    border-radius: 10px;
+    padding: 10px 14px;
+    color: #fafafa;
+}
 
-QTableWidget { background-color: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; gridline-color: #f4f4f5; selection-background-color: #eef2ff; }
-QTableWidget::item { padding: 12px 16px; border-bottom: 1px solid #f4f4f5; color: #18181b; }
-QHeaderView::section { background-color: #fafafa; color: #71717a; padding: 12px 16px; border: none; border-bottom: 1px solid #e4e4e7; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+/* Tables */
+QTableWidget {
+    background-color: #15151a;
+    border: 1px solid #1f1f23;
+    border-radius: 14px;
+    gridline-color: #1f1f23;
+    selection-background-color: rgba(139, 92, 246, 0.15);
+}
 
-QListWidget { background-color: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 8px; }
-QListWidget::item { padding: 14px 16px; border-radius: 8px; color: #3f3f46; font-weight: 500; }
-QListWidget::item:hover { background-color: #f4f4f5; }
-QListWidget::item:selected { background-color: #eef2ff; color: #4f46e5; }
+QTableWidget::item {
+    padding: 14px 16px;
+    border-bottom: 1px solid #1f1f23;
+    color: #e4e4e7;
+}
 
-QLabel { color: #3f3f46; }
-QLabel#sectionLabel { color: #18181b; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
-QLabel#hintLabel { color: #71717a; font-size: 12px; }
-QLabel#statusLabel { color: #4f46e5; font-size: 13px; font-weight: 500; }
-QLabel#emptyLabel { color: #a1a1aa; font-size: 14px; font-style: italic; }
-QLabel#sourceLabel { color: #71717a; font-size: 12px; font-style: italic; }
+QHeaderView::section {
+    background-color: #15151a;
+    color: #71717a;
+    padding: 14px 16px;
+    border: none;
+    border-bottom: 1px solid #27272a;
+    border-top-left-radius: 14px;
+    border-top-right-radius: 14px;
+    font-weight: 700;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+}
 
-QDialog { background-color: #fafafa; }
-QDialog QFrame#card { background-color: #ffffff; }
+/* Lists */
+QListWidget {
+    background-color: #15151a;
+    border: 1px solid #1f1f23;
+    border-radius: 14px;
+    padding: 10px;
+}
 
-QScrollArea { border: none; }
+QListWidget::item {
+    padding: 16px;
+    border-radius: 10px;
+    color: #d4d4d8;
+    font-weight: 500;
+}
 
-QScrollBar:vertical { background: #f4f4f5; width: 8px; border-radius: 4px; }
-QScrollBar::handle:vertical { background: #d4d4d8; border-radius: 4px; min-height: 32px; }
-QScrollBar::handle:vertical:hover { background: #a1a1aa; }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
-"""
+QListWidget::item:hover {
+    background-color: #1f1f23;
+}
 
-DARK_STYLESHEET = """
-/* Hallmark · redesign · dark · genre: modern-minimal */
-* { outline: none; }
+QListWidget::item:selected {
+    background-color: rgba(139, 92, 246, 0.15);
+    color: #c4b5fd;
+}
 
-QMainWindow { background-color: #09090b; }
-QWidget { background-color: transparent; color: #fafafa; }
-
-KesselWindow #headerFrame { background-color: #18181b; border-bottom: 1px solid #27272a; }
-KesselWindow #headerTitle { color: #fafafa; font-size: 20px; font-weight: 700; letter-spacing: -0.5px; }
-KesselWindow #headerSubtitle { color: #a1a1aa; font-size: 13px; font-weight: 400; }
-
-QFrame#card { background-color: #18181b; border: 1px solid #27272a; border-radius: 12px; }
-
-QTabWidget::pane { border: none; background-color: #09090b; top: -1px; }
-QTabBar::tab { background-color: transparent; color: #a1a1aa; border: none; border-bottom: 2px solid transparent; padding: 14px 24px; margin-right: 4px; font-weight: 500; font-size: 14px; }
-QTabBar::tab:selected { color: #818cf8; border-bottom: 2px solid #818cf8; }
-QTabBar::tab:hover:!selected { color: #d4d4d8; }
-
-QPushButton { background-color: #6366f1; color: #ffffff; border: none; border-radius: 8px; padding: 10px 20px; font-weight: 600; font-size: 13px; }
-QPushButton:hover { background-color: #4f46e5; }
-QPushButton:pressed { background-color: #4338ca; }
-QPushButton:disabled { background-color: #27272a; color: #52525b; }
-QPushButton#secondary { background-color: #18181b; color: #d4d4d8; border: 1px solid #3f3f46; }
-QPushButton#secondary:hover { background-color: #27272a; border-color: #52525b; }
-QPushButton#ghost { background-color: transparent; color: #818cf8; border: none; }
-QPushButton#ghost:hover { background-color: #1e1b4b; }
-
-QLineEdit, QTextEdit { background-color: #18181b; border: 1px solid #27272a; border-radius: 8px; padding: 10px 12px; color: #fafafa; font-size: 14px; }
-QLineEdit:focus, QTextEdit:focus { border: 1px solid #6366f1; }
-QLineEdit::placeholder, QTextEdit::placeholder { color: #71717a; }
-
-QComboBox { background-color: #18181b; border: 1px solid #27272a; border-radius: 8px; padding: 8px 12px; min-width: 120px; color: #fafafa; }
-QComboBox:focus { border: 1px solid #6366f1; }
-QComboBox::drop-down { border: none; width: 24px; }
-QComboBox QAbstractItemView { background-color: #18181b; border: 1px solid #27272a; border-radius: 8px; color: #fafafa; selection-background-color: #1e1b4b; }
-
-QSpinBox { background-color: #18181b; border: 1px solid #27272a; border-radius: 8px; padding: 8px 12px; color: #fafafa; }
-
-QTableWidget { background-color: #18181b; border: 1px solid #27272a; border-radius: 12px; gridline-color: #27272a; selection-background-color: #1e1b4b; }
-QTableWidget::item { padding: 12px 16px; border-bottom: 1px solid #27272a; color: #fafafa; }
-QHeaderView::section { background-color: #09090b; color: #a1a1aa; padding: 12px 16px; border: none; border-bottom: 1px solid #27272a; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
-
-QListWidget { background-color: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 8px; }
-QListWidget::item { padding: 14px 16px; border-radius: 8px; color: #d4d4d8; font-weight: 500; }
-QListWidget::item:hover { background-color: #27272a; }
-QListWidget::item:selected { background-color: #1e1b4b; color: #818cf8; }
-
+/* Labels */
 QLabel { color: #d4d4d8; }
-QLabel#sectionLabel { color: #fafafa; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
-QLabel#hintLabel { color: #a1a1aa; font-size: 12px; }
-QLabel#statusLabel { color: #818cf8; font-size: 13px; font-weight: 500; }
-QLabel#emptyLabel { color: #71717a; font-size: 14px; font-style: italic; }
-QLabel#sourceLabel { color: #a1a1aa; font-size: 12px; font-style: italic; }
+QLabel#sectionLabel { color: #fafafa; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }
+QLabel#hintLabel { color: #71717a; font-size: 12px; }
+QLabel#statusLabel { color: #c4b5fd; font-size: 13px; font-weight: 600; }
+QLabel#emptyLabel { color: #52525b; font-size: 14px; }
+QLabel#sourceLabel { color: #71717a; font-size: 11px; }
+QLabel#metricValue { color: #fafafa; font-size: 28px; font-weight: 800; }
+QLabel#metricLabel { color: #71717a; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
 
 QDialog { background-color: #09090b; }
-QDialog QFrame#card { background-color: #18181b; }
 
-QScrollArea { border: none; }
-
-QScrollBar:vertical { background: #27272a; width: 8px; border-radius: 4px; }
-QScrollBar::handle:vertical { background: #3f3f46; border-radius: 4px; min-height: 32px; }
-QScrollBar::handle:vertical:hover { background: #52525b; }
+QScrollBar:vertical { background: #18181b; width: 8px; border-radius: 4px; }
+QScrollBar::handle:vertical { background: #27272a; border-radius: 4px; min-height: 32px; }
+QScrollBar::handle:vertical:hover { background: #3f3f46; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
 """
+
+
+def _add_shadow(
+    widget: QFrame, blur: int = 24, color: tuple[int, int, int, int] = (0, 0, 0, 80)
+) -> None:
+    """Fügt einem Widget einen weichen Drop-Shadow hinzu."""
+    effect = QGraphicsDropShadowEffect(widget)
+    effect.setBlurRadius(blur)
+    effect.setColor(QColor(*color))
+    effect.setOffset(0, 8)
+    widget.setGraphicsEffect(effect)
 
 
 class Worker(QThread):
@@ -248,6 +389,12 @@ class Worker(QThread):
             question: str = self.kwargs["question"]
             return chat(question, store=self._store, embedder=self._embedder)
 
+        if self.task == "stats":
+            return {
+                "chunks": self._store.count(),
+                "buckets": len(list_buckets(self._store)),
+            }
+
         return None
 
 
@@ -268,33 +415,30 @@ class SettingsDialog(QDialog):
         layout.setSpacing(20)
 
         card = QFrame()
-        card.setObjectName("card")
+        card.setObjectName("cardElevated")
+        _add_shadow(card, blur=32, color=(0, 0, 0, 100))
         form = QVBoxLayout(card)
         form.setContentsMargins(20, 20, 20, 20)
         form.setSpacing(16)
 
-        # Ollama URL
         url_label = QLabel("Ollama-URL")
         url_label.setObjectName("sectionLabel")
         form.addWidget(url_label)
         self._url_input = QLineEdit(self._settings.ollama_url)
         form.addWidget(self._url_input)
 
-        # Embedding model
         emb_label = QLabel("Embedding-Modell")
         emb_label.setObjectName("sectionLabel")
         form.addWidget(emb_label)
         self._emb_input = QLineEdit(self._settings.embedding_model)
         form.addWidget(self._emb_input)
 
-        # Chat model
         chat_label = QLabel("Chat-Modell")
         chat_label.setObjectName("sectionLabel")
         form.addWidget(chat_label)
         self._chat_input = QLineEdit(self._settings.chat_model)
         form.addWidget(self._chat_input)
 
-        # Chunk size
         chunk_label = QLabel("Chunk-Größe")
         chunk_label.setObjectName("sectionLabel")
         form.addWidget(chunk_label)
@@ -351,7 +495,6 @@ class SettingsDialog(QDialog):
 
             env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-            # Umgebungsvariablen sofort anwenden.
             for key, value in updates.items():
                 os.environ[key] = value
 
@@ -368,114 +511,192 @@ class KesselWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Kessel")
-        self.setMinimumSize(1000, 700)
-        self.resize(1100, 750)
+        self.setMinimumSize(1120, 760)
+        self.resize(1280, 820)
 
         self._active_workers: list[Worker] = []
-        self._dark_mode = False
+        self._nav_buttons: list[QPushButton] = []
+        self._pages: dict[str, QWidget] = {}
 
         central = QWidget()
         self.setCentralWidget(central)
-        layout = QVBoxLayout(central)
+        layout = QHBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        layout.addWidget(self._build_header())
-        layout.addWidget(self._build_tabs(), 1)
+        layout.addWidget(self._build_sidebar(), 0)
+        layout.addWidget(self._build_main(), 1)
 
-        # Drag & Drop aktivieren.
         self.setAcceptDrops(True)
-
         self._load_chat_history()
+        self._select_page("add")
 
-    def _build_header(self) -> QFrame:
+    def _build_sidebar(self) -> QFrame:
         frame = QFrame()
-        frame.setObjectName("headerFrame")
-        frame.setFixedHeight(64)
+        frame.setObjectName("sidebarFrame")
+        frame.setFixedWidth(240)
 
-        layout = QHBoxLayout(frame)
-        layout.setContentsMargins(24, 0, 16, 0)
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(18, 24, 18, 24)
         layout.setSpacing(8)
 
         title = QLabel("Kessel")
-        title.setObjectName("headerTitle")
+        title.setObjectName("sidebarTitle")
         subtitle = QLabel("Lokaler Wissens-Topf")
-        subtitle.setObjectName("headerSubtitle")
+        subtitle.setObjectName("sidebarSubtitle")
 
-        left = QVBoxLayout()
-        left.setSpacing(0)
-        left.addStretch()
-        left.addWidget(title)
-        left.addWidget(subtitle)
-        left.addStretch()
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
+        layout.addSpacing(32)
 
-        layout.addLayout(left)
+        nav_items = [
+            ("add", "Hinzufügen"),
+            ("search", "Suche"),
+            ("buckets", "Buckets"),
+            ("chat", "Chat"),
+        ]
+
+        for key, label in nav_items:
+            btn = QPushButton(label)
+            btn.setObjectName("navButton")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda checked=False, k=key: self._select_page(k))
+            self._nav_buttons.append(btn)
+            layout.addWidget(btn)
+
         layout.addStretch()
 
         settings_btn = QPushButton("Einstellungen")
-        settings_btn.setObjectName("ghost")
+        settings_btn.setObjectName("navButton")
         settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         settings_btn.clicked.connect(self._open_settings)
         layout.addWidget(settings_btn)
 
-        theme_btn = QPushButton("Dark Mode")
-        theme_btn.setObjectName("ghost")
-        theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        theme_btn.clicked.connect(self._toggle_theme)
-        self._theme_btn = theme_btn
-        layout.addWidget(theme_btn)
+        return frame
+
+    def _build_main(self) -> QWidget:
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        layout.addWidget(self._build_header())
+
+        self._stack = QStackedWidget()
+        self._stack.setContentsMargins(0, 0, 0, 0)
+
+        self._pages["add"] = self._build_add_page()
+        self._pages["search"] = self._build_search_page()
+        self._pages["buckets"] = self._build_buckets_page()
+        self._pages["chat"] = self._build_chat_page()
+
+        for page in self._pages.values():
+            self._stack.addWidget(page)
+
+        layout.addWidget(self._stack, 1)
+        return widget
+
+    def _build_header(self) -> QFrame:
+        frame = QFrame()
+        frame.setObjectName("headerFrame")
+        frame.setFixedHeight(72)
+
+        layout = QHBoxLayout(frame)
+        layout.setContentsMargins(32, 0, 32, 0)
+        layout.setSpacing(16)
+
+        self._page_title = QLabel("Hinzufügen")
+        self._page_title.setObjectName("headerPageTitle")
+        self._page_subtitle = QLabel("Texte, Dateien oder Webseiten in den Kessel werfen")
+        self._page_subtitle.setObjectName("headerPageSubtitle")
+
+        titles = QVBoxLayout()
+        titles.setSpacing(0)
+        titles.addStretch()
+        titles.addWidget(self._page_title)
+        titles.addWidget(self._page_subtitle)
+        titles.addStretch()
+
+        layout.addLayout(titles)
+        layout.addStretch()
 
         return frame
 
-    def _build_tabs(self) -> QTabWidget:
-        tabs = QTabWidget()
-        tabs.setDocumentMode(True)
-        tabs.addTab(self._build_add_tab(), "Hinzufügen")
-        tabs.addTab(self._build_search_tab(), "Suche")
-        tabs.addTab(self._build_buckets_tab(), "Buckets")
-        tabs.addTab(self._build_chat_tab(), "Chat")
+    def _select_page(self, key: str) -> None:
+        titles = {
+            "add": ("Hinzufügen", "Texte, Dateien oder Webseiten in den Kessel werfen"),
+            "search": ("Suche", "Finde Inhalte nach Bedeutung"),
+            "buckets": ("Buckets", "Automatisch erkannte Themen-Eimer"),
+            "chat": ("Chat", "Frage deinen gespeicherten Wissensbestand"),
+        }
+        title, subtitle = titles[key]
+        self._page_title.setText(title)
+        self._page_subtitle.setText(subtitle)
 
-        tabs.currentChanged.connect(self._on_tab_changed)
-        self._tabs = tabs
-        return tabs
+        index = list(self._pages.keys()).index(key)
+        self._stack.setCurrentIndex(index)
 
-    def _build_add_tab(self) -> QWidget:
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(24, 24, 24, 24)
+        for btn in self._nav_buttons:
+            btn.setChecked(False)
+        for btn in self._nav_buttons:
+            if btn.text() == title:
+                btn.setChecked(True)
+
+        if key == "buckets":
+            self._on_refresh_buckets()
+
+    def _wrap_card(self, elevated: bool = False) -> QFrame:
+        card = QFrame()
+        card.setObjectName("cardElevated" if elevated else "card")
+        _add_shadow(card, blur=28, color=(0, 0, 0, 90))
+        return card
+
+    def _build_add_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(32, 28, 32, 28)
         layout.setSpacing(24)
 
-        # Text input card
-        text_card = QFrame()
-        text_card.setObjectName("card")
-        text_layout = QVBoxLayout(text_card)
-        text_layout.setContentsMargins(20, 20, 20, 20)
-        text_layout.setSpacing(12)
+        # Stats row
+        stats = QHBoxLayout()
+        stats.setSpacing(16)
+        self._stat_chunks, self._stat_chunks_value = self._build_metric("Chunks", "—")
+        self._stat_buckets, self._stat_buckets_value = self._build_metric("Buckets", "—")
+        stats.addWidget(self._stat_chunks)
+        stats.addWidget(self._stat_buckets)
+        stats.addStretch()
+        layout.addLayout(stats)
+
+        # Text input
+        card = self._wrap_card()
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(22, 22, 22, 22)
+        card_layout.setSpacing(14)
 
         label = QLabel("Text hinzufügen")
         label.setObjectName("sectionLabel")
-        text_layout.addWidget(label)
+        card_layout.addWidget(label)
 
         self._add_text = QTextEdit()
         self._add_text.setPlaceholderText(
             "Gedanken, Notizen, Zitate oder Textausschnitte hier einfügen..."
         )
-        self._add_text.setMinimumHeight(140)
-        text_layout.addWidget(self._add_text)
+        self._add_text.setMinimumHeight(160)
+        card_layout.addWidget(self._add_text)
 
         add_btn = QPushButton("In Kessel speichern")
         add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         add_btn.clicked.connect(self._on_add_text)
-        text_layout.addWidget(add_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+        card_layout.addWidget(add_btn, alignment=Qt.AlignmentFlag.AlignLeft)
 
-        layout.addWidget(text_card)
+        layout.addWidget(card)
 
-        # URL import card
-        url_card = QFrame()
-        url_card.setObjectName("card")
+        # URL import
+        url_card = self._wrap_card()
         url_layout = QVBoxLayout(url_card)
-        url_layout.setContentsMargins(20, 20, 20, 20)
-        url_layout.setSpacing(12)
+        url_layout.setContentsMargins(22, 22, 22, 22)
+        url_layout.setSpacing(14)
 
         url_label = QLabel("Webseite importieren")
         url_label.setObjectName("sectionLabel")
@@ -500,19 +721,18 @@ class KesselWindow(QMainWindow):
 
         layout.addWidget(url_card)
 
-        # File import card
-        file_card = QFrame()
-        file_card.setObjectName("card")
+        # File import
+        file_card = self._wrap_card()
         file_layout = QVBoxLayout(file_card)
-        file_layout.setContentsMargins(20, 20, 20, 20)
-        file_layout.setSpacing(12)
+        file_layout.setContentsMargins(22, 22, 22, 22)
+        file_layout.setSpacing(14)
 
         file_label = QLabel("Datei oder Ordner importieren")
         file_label.setObjectName("sectionLabel")
         file_layout.addWidget(file_label)
 
         hint = QLabel(
-            "Unterstützt werden Markdown, Text, Code, PDF und Word-Dokumente. "
+            "Unterstützt werden Markdown, Text, Code, PDF, Word und CSV. "
             "Du kannst auch Dateien direkt auf das Fenster ziehen."
         )
         hint.setObjectName("hintLabel")
@@ -526,26 +746,41 @@ class KesselWindow(QMainWindow):
 
         layout.addWidget(file_card)
 
-        # Status
         self._add_status = QLabel("")
         self._add_status.setObjectName("statusLabel")
         layout.addWidget(self._add_status)
 
         layout.addStretch()
-        return widget
+        self._refresh_stats()
+        return page
 
-    def _build_search_tab(self) -> QWidget:
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(16)
+    def _build_metric(self, label: str, value: str) -> tuple[QFrame, QLabel]:
+        card = self._wrap_card()
+        card.setFixedWidth(160)
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(4)
 
-        # Search bar
-        search_card = QFrame()
-        search_card.setObjectName("card")
+        value_label = QLabel(value)
+        value_label.setObjectName("metricValue")
+
+        name_label = QLabel(label)
+        name_label.setObjectName("metricLabel")
+
+        layout.addWidget(value_label)
+        layout.addWidget(name_label)
+        return card, value_label
+
+    def _build_search_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(32, 28, 32, 28)
+        layout.setSpacing(20)
+
+        search_card = self._wrap_card()
         search_layout = QHBoxLayout(search_card)
-        search_layout.setContentsMargins(16, 16, 16, 16)
-        search_layout.setSpacing(12)
+        search_layout.setContentsMargins(18, 18, 18, 18)
+        search_layout.setSpacing(14)
 
         self._search_input = QLineEdit()
         self._search_input.setPlaceholderText("Nach Bedeutung suchen...")
@@ -554,7 +789,7 @@ class KesselWindow(QMainWindow):
 
         self._search_bucket = QLineEdit()
         self._search_bucket.setPlaceholderText("Bucket (optional)")
-        self._search_bucket.setFixedWidth(180)
+        self._search_bucket.setFixedWidth(200)
         search_layout.addWidget(self._search_bucket)
 
         search_btn = QPushButton("Suchen")
@@ -564,7 +799,6 @@ class KesselWindow(QMainWindow):
 
         layout.addWidget(search_card)
 
-        # Results
         self._search_results = QTableWidget()
         self._search_results.setColumnCount(4)
         self._search_results.setHorizontalHeaderLabels(["Quelle", "Bucket", "Score", "Inhalt"])
@@ -590,18 +824,15 @@ class KesselWindow(QMainWindow):
 
         layout.addWidget(self._search_results)
         layout.addWidget(self._search_empty)
-        return widget
+        return page
 
-    def _build_buckets_tab(self) -> QWidget:
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(16)
+    def _build_buckets_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(32, 28, 32, 28)
+        layout.setSpacing(20)
 
         header = QHBoxLayout()
-        label = QLabel("Automatische Buckets")
-        label.setObjectName("sectionLabel")
-        header.addWidget(label)
         header.addStretch()
 
         refine_btn = QPushButton("Mit KI verfeinern")
@@ -629,33 +860,30 @@ class KesselWindow(QMainWindow):
 
         layout.addWidget(self._buckets_list)
         layout.addWidget(self._buckets_empty)
-        return widget
+        return page
 
-    def _build_chat_tab(self) -> QWidget:
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(16)
+    def _build_chat_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(32, 28, 32, 28)
+        layout.setSpacing(20)
 
-        # Chat history
-        history_card = QFrame()
-        history_card.setObjectName("card")
+        history_card = self._wrap_card(elevated=True)
         history_layout = QVBoxLayout(history_card)
-        history_layout.setContentsMargins(16, 16, 16, 16)
+        history_layout.setContentsMargins(18, 18, 18, 18)
 
         self._chat_history = QTextEdit()
         self._chat_history.setReadOnly(True)
         self._chat_history.setPlaceholderText(
             "Hier erscheint der Chat-Verlauf. Stelle eine Frage zu deinem Kessel-Wissen."
         )
-        self._chat_history.setMinimumHeight(360)
+        self._chat_history.setMinimumHeight(400)
         history_layout.addWidget(self._chat_history)
 
         layout.addWidget(history_card, 1)
 
-        # Input
         input_layout = QHBoxLayout()
-        input_layout.setSpacing(12)
+        input_layout.setSpacing(14)
 
         self._chat_input = QLineEdit()
         self._chat_input.setPlaceholderText("Frage an den Kessel...")
@@ -669,14 +897,13 @@ class KesselWindow(QMainWindow):
 
         layout.addLayout(input_layout)
 
-        # Clear history
         clear_btn = QPushButton("Verlauf löschen")
         clear_btn.setObjectName("ghost")
         clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         clear_btn.clicked.connect(self._on_clear_chat)
         layout.addWidget(clear_btn, alignment=Qt.AlignmentFlag.AlignLeft)
 
-        return widget
+        return page
 
     def _load_chat_history(self) -> None:
         self._chat_history.clear()
@@ -684,23 +911,28 @@ class KesselWindow(QMainWindow):
             self._append_chat_message(msg["role"], msg["content"])
 
     def _append_chat_message(self, role: str, content: str) -> None:
-        user_color = "#818cf8" if self._dark_mode else "#4f46e5"
+        user_color = "#c4b5fd"
         if role == "user":
-            html = f"<div style='margin: 12px 0;'><b style='color: {user_color};'>Du:</b> {self._markdown_to_html(content)}</div>"
+            html = (
+                f"<div style='margin: 14px 0; padding: 12px 16px; "
+                f"background: rgba(139,92,246,0.10); border-radius: 12px; "
+                f"border-left: 3px solid {user_color};'>"
+                f"<b style='color: {user_color};'>Du</b><br>"
+                f"{self._markdown_to_html(content)}</div>"
+            )
         else:
-            html = f"<div style='margin: 12px 0;'><b>Kessel:</b> {self._markdown_to_html(content)}</div>"
+            html = (
+                f"<div style='margin: 14px 0; padding: 12px 16px; '>"
+                f"<b style='color: #fafafa;'>Kessel</b><br>"
+                f"{self._markdown_to_html(content)}</div>"
+            )
         self._chat_history.append(html)
 
     def _markdown_to_html(self, text: str) -> str:
         md = markdown.Markdown(extensions=["nl2br"])
         html = md.convert(text)
-        # Sicherheit: Skript-Tags entfernen.
         html = re.sub(r"<script[^>]*>.*?</script>", "", html, flags=re.IGNORECASE | re.DOTALL)
         return html
-
-    def _on_tab_changed(self, index: int) -> None:
-        if index == 2:
-            self._on_refresh_buckets()
 
     def dragEnterEvent(self, event: Any) -> None:
         if event.mimeData().hasUrls():
@@ -720,19 +952,7 @@ class KesselWindow(QMainWindow):
     def _open_settings(self) -> None:
         dialog = SettingsDialog(self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            QMessageBox.information(
-                self,
-                "Gespeichert",
-                "Einstellungen wurden gespeichert. Ein Neustart ist nicht nötig.",
-            )
-
-    def _toggle_theme(self) -> None:
-        self._dark_mode = not self._dark_mode
-        app = QApplication.instance()
-        if isinstance(app, QApplication):
-            app.setStyleSheet(DARK_STYLESHEET if self._dark_mode else LIGHT_STYLESHEET)
-        self._theme_btn.setText("Light Mode" if self._dark_mode else "Dark Mode")
-        self._load_chat_history()
+            QMessageBox.information(self, "Gespeichert", "Einstellungen wurden gespeichert.")
 
     def _run_worker(self, task: str, **kwargs: Any) -> Worker:
         worker = Worker(task, **kwargs)
@@ -754,6 +974,7 @@ class KesselWindow(QMainWindow):
     def _handle_result(self, task: str, result: Any) -> None:
         if task == "add" or task == "ingest" or task == "ingest_url":
             self._add_status.setText(f"{result} Chunk(s) gespeichert.")
+            self._refresh_stats()
         elif task == "search":
             self._display_search_results(result)
         elif task == "buckets":
@@ -765,10 +986,21 @@ class KesselWindow(QMainWindow):
             )
         elif task == "chat":
             self._append_chat_message("assistant", result)
+        elif task == "stats":
+            self._update_stats(result)
 
     def _handle_error(self, task: str) -> None:
         if task == "chat":
             self._chat_history.append("<b>Fehler:</b> Antwort konnte nicht erzeugt werden.<br>")
+
+    def _refresh_stats(self) -> None:
+        self._run_worker("stats")
+
+    def _update_stats(self, stats: dict[str, int]) -> None:
+        if hasattr(self, "_stat_chunks_value"):
+            self._stat_chunks_value.setText(str(stats["chunks"]))
+        if hasattr(self, "_stat_buckets_value"):
+            self._stat_buckets_value.setText(str(stats["buckets"]))
 
     def _on_add_text(self) -> None:
         text = self._add_text.toPlainText().strip()
@@ -792,7 +1024,7 @@ class KesselWindow(QMainWindow):
             self,
             "Datei importieren",
             "",
-            "Alle Dateien (*);;Text (*.txt *.md);;PDF (*.pdf);;Word (*.docx *.doc)",
+            "Alle Dateien (*);;Text (*.txt *.md);;PDF (*.pdf);;Word (*.docx *.doc);;CSV (*.csv)",
         )
         if not path_str:
             path_str = QFileDialog.getExistingDirectory(self, "Ordner importieren")
@@ -869,7 +1101,7 @@ class KesselWindow(QMainWindow):
 
         for name, count in buckets.items():
             suffix = "Chunk" if count == 1 else "Chunks"
-            self._buckets_list.addItem(f"{name}  ({count} {suffix})")
+            self._buckets_list.addItem(f"{name}    ·    {count} {suffix}")
 
 
 def run_desktop() -> None:
@@ -880,7 +1112,7 @@ def run_desktop() -> None:
     font.setPointSize(13)
     app.setFont(font)
 
-    app.setStyleSheet(LIGHT_STYLESHEET)
+    app.setStyleSheet(STYLESHEET)
 
     window = KesselWindow()
     window.show()
