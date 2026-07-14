@@ -110,14 +110,11 @@ def search_cmd(
     table.add_column("Inhalt")
 
     for result in results:
-        distance = result.distance
-        # ChromaDB mit Cosinus-Distanz: 0 = identisch, 2 = maximal verschieden
-        score = max(0.0, 1.0 - distance / 2.0)
         preview = result.chunk.content.replace("\n", " ")[:200]
         table.add_row(
             result.chunk.source,
             result.chunk.bucket or "-",
-            f"{score:.2f}",
+            f"{result.score:.2f}",
             f"{preview}..." if len(result.chunk.content) > 200 else preview,
         )
 

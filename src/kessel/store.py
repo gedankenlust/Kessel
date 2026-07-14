@@ -10,6 +10,7 @@ from chromadb.api.models.Collection import Collection
 
 from kessel.config import Settings, get_settings
 from kessel.models import DocumentChunk
+from kessel.search_index import SearchIndex
 
 DEFAULT_COLLECTION_NAME = "kessel"
 
@@ -21,6 +22,13 @@ class DocumentStore:
         self.settings = settings or get_settings()
         self._client: Any | None = None
         self._collection: Collection | None = None
+        self._search_index: SearchIndex | None = None
+
+    @property
+    def search_index(self) -> SearchIndex:
+        if self._search_index is None:
+            self._search_index = SearchIndex(self.settings)
+        return self._search_index
 
     @property
     def client(self) -> Any:
@@ -58,6 +66,7 @@ class DocumentStore:
         documents: list[str] = []
         metadatas: list[dict[str, Any]] = []
         embedding_list: list[list[float]] = []
+        added_chunks: list[DocumentChunk] = []
 
         existing = self.collection.get()
         existing_ids = set(existing.get("ids", []))
@@ -82,6 +91,7 @@ class DocumentStore:
                 }
             )
             embedding_list.append(embedding)
+            added_chunks.append(chunk)
 
         if ids:
             self.collection.add(
@@ -90,6 +100,7 @@ class DocumentStore:
                 metadatas=metadatas,  # type: ignore[arg-type]
                 embeddings=embedding_list,  # type: ignore[arg-type]
             )
+            self.search_index.add(added_chunks)
 
         return ids
 
@@ -140,6 +151,7 @@ class DocumentStore:
     def delete_source(self, source: str) -> None:
         """Löscht alle Chunks einer Quelle."""
         self.collection.delete(where={"source": source})
+        self.search_index.delete_source(source)
 
     def list_sources(self) -> list[str]:
         """Gibt alle eindeutigen Quellen zurück."""
@@ -171,3 +183,4 @@ class DocumentStore:
         """Löscht die komplette Collection (Vorsicht!)."""
         self.client.delete_collection(name=DEFAULT_COLLECTION_NAME)
         self._collection = None
+        self.search_index.reset()

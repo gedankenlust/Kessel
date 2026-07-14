@@ -1843,8 +1843,7 @@ class KesselWindow(QMainWindow):
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(10)
 
-        distance = result.distance
-        score = max(0.0, 1.0 - distance / 2.0)
+        score = result.score
         source = result.chunk.source or t("sources.unknown")
         bucket = result.chunk.bucket or "-"
         content = result.chunk.content.replace("\n", " ")

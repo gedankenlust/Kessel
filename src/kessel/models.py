@@ -23,7 +23,10 @@ class DocumentChunk(BaseModel):
 
 
 class SearchResult(BaseModel):
-    """Ergebnis einer semantischen Suche."""
+    """Ergebnis einer Suche."""
 
     chunk: DocumentChunk
     distance: float = Field(description="Abstand zum Query-Embedding (kleiner = ähnlicher)")
+    score: float = Field(
+        default=0.0, description="Kombinierter Relevanz-Score (0-1, höher ist besser)"
+    )
