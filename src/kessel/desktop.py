@@ -529,7 +529,7 @@ class Worker(QThread):
         except (EmbeddingError, ChatError) as exc:
             self.error.emit(str(exc))
         except Exception as exc:
-            self.error.emit(f"Unexpected error: {exc}")
+            self.error.emit(t("worker.error", error=str(exc)))
 
     def _execute(self) -> Any:
         if self.task == "add":
@@ -719,7 +719,7 @@ class SettingsDialog(QDialog):
             self._settings = get_settings()
             self.accept()
         except Exception as exc:
-            QMessageBox.critical(self, t("dialog.error"), f"Could not save settings: {exc}")
+            QMessageBox.critical(self, t("dialog.error"), t("settings.save_error", error=str(exc)))
 
     def _open_data_folder(self) -> None:
         self._settings.ensure_dirs()
@@ -740,7 +740,7 @@ class SettingsDialog(QDialog):
             clear_history()
             self._data_cleared = True
         except Exception as exc:
-            QMessageBox.critical(self, t("dialog.error"), f"Could not clear data: {exc}")
+            QMessageBox.critical(self, t("dialog.error"), t("settings.clear_error", error=str(exc)))
 
     def data_was_cleared(self) -> bool:
         return self._data_cleared
@@ -1783,7 +1783,7 @@ class KesselWindow(QMainWindow):
             self,
             t("file.choose"),
             "",
-            "All files (*);;Text (*.txt *.md);;PDF (*.pdf);;Word (*.docx *.doc);;CSV (*.csv)",
+            t("file.dialog_filter"),
         )
         if not path_str:
             path_str = QFileDialog.getExistingDirectory(self, t("file.choose"))
