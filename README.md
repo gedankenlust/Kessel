@@ -151,7 +151,13 @@ You can package the desktop UI as a real `.app` bundle that you can drag into **
 uv run python scripts/build_macos_app.py
 ```
 
-The bundle is created at `dist/Kessel.app` (about 200 MB). To install it:
+The bundle is created at `dist/Kessel.app` (about 260 MB). You can start it directly from there:
+
+```bash
+open dist/Kessel.app
+```
+
+Or move it to **Applications**:
 
 ```bash
 cp -R dist/Kessel.app /Applications/
