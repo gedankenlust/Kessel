@@ -26,15 +26,10 @@ def main() -> int:
     if BUILD.exists():
         shutil.rmtree(BUILD)
 
-    # ChromaDB loads several submodules dynamically at runtime; include them
-    # explicitly so PyInstaller does not miss them.
+    # ChromaDB loads many submodules dynamically at runtime (e.g. the Rust API,
+    # segment manager, SQLite backends, telemetry). Collect the whole package so
+    # the frozen app does not fail with "No module named 'chromadb.xxx'".
     hidden_imports = [
-        "chromadb",
-        "chromadb.config",
-        "chromadb.api.segment",
-        "chromadb.telemetry.product.posthog",
-        "chromadb.telemetry.product.events",
-        "chromadb.telemetry.opentelemetry",
         "ollama",
         "requests",
         "pydantic",
@@ -57,6 +52,8 @@ def main() -> int:
         str(BUILD),
         "--osx-bundle-identifier",
         "com.kessel.app",
+        "--collect-all",
+        "chromadb",
     ]
     for name in hidden_imports:
         cmd.extend(["--hidden-import", name])
