@@ -164,6 +164,15 @@ class DocumentStore:
         results: Any = self.collection.get(where={"source": source}, include=[])
         return len(results.get("ids", []))
 
+    def bucket_counts(self) -> dict[str, int]:
+        """Returns the number of chunks per bucket."""
+        results: Any = self.collection.get(include=["metadatas"])
+        counts: dict[str, int] = {}
+        for meta in results.get("metadatas", []):
+            bucket = meta.get("bucket") or "unknown"
+            counts[bucket] = counts.get(bucket, 0) + 1
+        return counts
+
     def get_source_chunks(self, source: str) -> list[DocumentChunk]:
         """Gibt alle Chunks einer Quelle zurück."""
         results: Any = self.collection.get(

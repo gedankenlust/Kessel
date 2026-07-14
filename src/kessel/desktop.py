@@ -589,6 +589,9 @@ class Worker(QThread):
         if self.task == "buckets":
             return list_buckets(self._store)
 
+        if self.task == "map":
+            return self._store.bucket_counts()
+
         if self.task == "refine_buckets":
             return refine_all_bucket_names(self._store)
 
@@ -834,6 +837,7 @@ class KesselWindow(QMainWindow):
         self._search_btn: QPushButton
         self._send_btn: QPushButton
         self._refine_btn: QPushButton
+        self._map_refresh_btn: QPushButton
         self._add_welcome: QWidget
         self._text_card: QFrame
         self._chat_empty: QWidget
@@ -917,8 +921,9 @@ class KesselWindow(QMainWindow):
             ("Ctrl+1", "add"),
             ("Ctrl+2", "search"),
             ("Ctrl+3", "topics"),
-            ("Ctrl+4", "library"),
-            ("Ctrl+5", "chat"),
+            ("Ctrl+4", "map"),
+            ("Ctrl+5", "library"),
+            ("Ctrl+6", "chat"),
         ]:
             shortcut = QShortcut(QKeySequence(seq), self)
             shortcut.activated.connect(lambda p=page: self._select_page(p))
@@ -1035,8 +1040,9 @@ class KesselWindow(QMainWindow):
             ("add", "add", t("nav.add"), t("nav.add") + " (Ctrl+1)"),
             ("search", "search", t("nav.search"), t("nav.search") + " (Ctrl+2)"),
             ("topics", "topics", t("nav.topics"), t("nav.topics") + " (Ctrl+3)"),
-            ("library", "document", t("nav.library"), t("nav.library") + " (Ctrl+4)"),
-            ("chat", "chat", t("nav.chat"), t("nav.chat") + " (Ctrl+5)"),
+            ("map", "topics", t("nav.map"), t("nav.map") + " (Ctrl+4)"),
+            ("library", "document", t("nav.library"), t("nav.library") + " (Ctrl+5)"),
+            ("chat", "chat", t("nav.chat"), t("nav.chat") + " (Ctrl+6)"),
         ]
         for key, icon, label, tooltip in nav_items:
             layout.addWidget(self._build_nav_button(key, icon, label, tooltip))
@@ -1098,6 +1104,7 @@ class KesselWindow(QMainWindow):
         self._pages["add"] = self._build_add_page()
         self._pages["search"] = self._build_search_page()
         self._pages["topics"] = self._build_topics_page()
+        self._pages["map"] = self._build_map_page()
         self._pages["library"] = self._build_library_page()
         self._pages["chat"] = self._build_chat_page()
         for page in self._pages.values():
@@ -1134,6 +1141,7 @@ class KesselWindow(QMainWindow):
             "add": (t("header.add"), t("header.add_sub")),
             "search": (t("header.search"), t("header.search_sub")),
             "topics": (t("header.topics"), t("header.topics_sub")),
+            "map": (t("header.map"), t("header.map_sub")),
             "library": (t("header.library"), t("header.library_sub")),
             "chat": (t("header.chat"), t("header.chat_sub")),
         }
@@ -1152,6 +1160,8 @@ class KesselWindow(QMainWindow):
 
         if key == "topics":
             self._on_refresh_topics()
+        elif key == "map":
+            self._on_refresh_map()
         elif key == "library":
             self._on_refresh_library()
         elif key == "search":
@@ -1428,6 +1438,90 @@ class KesselWindow(QMainWindow):
 
         self._topics_scroll.hide()
         return page
+
+    def _build_map_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(20)
+
+        header = QHBoxLayout()
+        refresh_btn = QPushButton(t("topics.refresh"))
+        refresh_btn.setObjectName("secondary")
+        refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        refresh_btn.clicked.connect(self._on_refresh_map)
+        self._map_refresh_btn = refresh_btn
+        header.addWidget(refresh_btn)
+        header.addStretch()
+        layout.addLayout(header)
+
+        self._map_scroll = QScrollArea()
+        self._map_scroll.setWidgetResizable(True)
+        self._map_container = QWidget()
+        self._map_layout = QHBoxLayout(self._map_container)
+        self._map_layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self._map_layout.setContentsMargins(0, 0, 0, 0)
+        self._map_layout.setSpacing(16)
+        self._map_scroll.setWidget(self._map_container)
+        layout.addWidget(self._map_scroll, 1)
+
+        self._map_empty = self._build_empty_state(
+            title=t("topics.empty_title"),
+            subtitle=t("topics.empty_sub"),
+            cta_text=t("topics.add_content"),
+            cta_callback=lambda: self._select_page("add"),
+        )
+        layout.addWidget(self._map_empty, 1)
+
+        self._map_scroll.hide()
+        return page
+
+    def _on_refresh_map(self) -> None:
+        self._run_worker("map")
+
+    def _display_map(self, counts: dict[str, int]) -> None:
+        self._set_loading("map", False)
+        while self._map_layout.count():
+            item = self._map_layout.takeAt(0)
+            if item is not None:
+                widget = item.widget()
+                if widget is not None:
+                    widget.deleteLater()
+
+        is_empty = not counts
+        self._map_empty.setVisible(is_empty)
+        self._map_scroll.setVisible(not is_empty)
+        if is_empty:
+            return
+
+        max_count = max(counts.values())
+        c = _DARK if self._dark_mode else _LIGHT
+        for name, count in sorted(counts.items(), key=lambda x: x[1], reverse=True):
+            bubble = self._build_map_bubble(name, count, max_count, c)
+            self._map_layout.addWidget(bubble)
+        self._map_layout.addStretch()
+
+    def _build_map_bubble(self, name: str, count: int, max_count: int, c: dict[str, str]) -> QFrame:
+        size = 64 + int(120 * (count / max_count))
+        bubble = QFrame()
+        bubble.setFixedSize(size, size)
+        bubble.setCursor(Qt.CursorShape.PointingHandCursor)
+        bubble.setStyleSheet(
+            f"QFrame {{ background-color: {_rgba(c['primary'], 0.12)}; "
+            f"border: 1px solid {_rgba(c['primary'], 0.3)}; "
+            f"border-radius: {size // 2}px; }}"
+        )
+        bubble.setToolTip(t("library.chunks", count=count))
+        layout = QVBoxLayout(bubble)
+        layout.setContentsMargins(8, 8, 8, 8)
+        label = QLabel(name)
+        label.setWordWrap(True)
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        label.setStyleSheet(f"color: {c['text']}; font-weight: 600; font-size: 12px;")
+        layout.addWidget(label)
+        bubble._kessel_topic = name  # type: ignore[attr-defined]
+        bubble.installEventFilter(self)
+        return bubble
 
     def _build_library_page(self) -> QWidget:
         page = QWidget()
@@ -1898,9 +1992,11 @@ class KesselWindow(QMainWindow):
         elif task == "chat":
             self._send_btn.setEnabled(not loading)
             self._send_btn.setText(t("chat.thinking") if loading else t("chat.send"))
-        elif task == "refine_buckets":
+        elif task == "refine_buckets" or task == "map":
             self._refine_btn.setEnabled(not loading)
             self._refine_btn.setText(t("topics.refining") if loading else t("topics.refine"))
+            if hasattr(self, "_map_refresh_btn"):
+                self._map_refresh_btn.setEnabled(not loading)
         elif task == "library":
             self._library_refresh_btn.setEnabled(not loading)
             self._library_refresh_btn.setText(
@@ -1926,6 +2022,8 @@ class KesselWindow(QMainWindow):
         elif task == "buckets":
             self._topics_data = result
             self._display_topics(result)
+        elif task == "map":
+            self._display_map(result)
         elif task == "refine_buckets":
             self._topics_data = list_buckets()
             self._display_topics(self._topics_data)
