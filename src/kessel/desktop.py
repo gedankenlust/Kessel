@@ -105,7 +105,7 @@ QPushButton#navButton {
     color: #a1a1aa;
     border: none;
     border-radius: 10px;
-    padding: 12px 14px;
+    padding: 12px 16px;
     font-weight: 600;
     font-size: 14px;
     text-align: left;
@@ -123,13 +123,6 @@ QPushButton#navButton:checked {
 
 QPushButton#navButton:checked:hover {
     background-color: rgba(139, 92, 246, 0.18);
-}
-
-QLabel#navIcon {
-    font-size: 16px;
-    color: inherit;
-    background-color: transparent;
-    margin-right: 10px;
 }
 
 /* Header */
@@ -381,7 +374,7 @@ QListWidget::item:selected {
 
 /* Labels */
 QLabel { color: #d4d4d8; }
-QLabel#sectionLabel { color: #fafafa; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }
+QLabel#sectionLabel { color: #a1a1aa; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; }
 QLabel#hintLabel { color: #71717a; font-size: 13px; line-height: 1.4; }
 QLabel#statusLabel { color: #c4b5fd; font-size: 13px; font-weight: 600; }
 QLabel#emptyLabel { color: #52525b; font-size: 15px; font-weight: 500; }
@@ -469,7 +462,7 @@ QPushButton#navButton {
     color: #52525b;
     border: none;
     border-radius: 10px;
-    padding: 12px 14px;
+    padding: 12px 16px;
     font-weight: 600;
     font-size: 14px;
     text-align: left;
@@ -487,13 +480,6 @@ QPushButton#navButton:checked {
 
 QPushButton#navButton:checked:hover {
     background-color: rgba(139, 92, 246, 0.16);
-}
-
-QLabel#navIcon {
-    font-size: 16px;
-    color: inherit;
-    background-color: transparent;
-    margin-right: 10px;
 }
 
 /* Header */
@@ -745,7 +731,7 @@ QListWidget::item:selected {
 
 /* Labels */
 QLabel { color: #3f3f46; }
-QLabel#sectionLabel { color: #18181b; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }
+QLabel#sectionLabel { color: #71717a; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; }
 QLabel#hintLabel { color: #71717a; font-size: 13px; line-height: 1.4; }
 QLabel#statusLabel { color: #7c3aed; font-size: 13px; font-weight: 600; }
 QLabel#emptyLabel { color: #a1a1aa; font-size: 15px; font-weight: 500; }
@@ -1093,7 +1079,7 @@ class KesselWindow(QMainWindow):
         frame.setObjectName("dropOverlay")
         layout = QVBoxLayout(frame)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        label = QLabel("⬇ Dateien hier fallen lassen")
+        label = QLabel("Dateien hier fallen lassen")
         label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(label)
         return frame
@@ -1129,34 +1115,14 @@ class KesselWindow(QMainWindow):
         toast.move(x, y)
         toast.show()
 
-    def _build_nav_button(self, key: str, label: str, icon: str, tooltip: str) -> QPushButton:
-        btn = QPushButton()
+    def _build_nav_button(self, key: str, label: str, tooltip: str) -> QPushButton:
+        btn = QPushButton(label)
         btn.setObjectName("navButton")
         btn.setCheckable(True)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.setToolTip(tooltip)
         btn.setProperty("page_key", key)
         btn.clicked.connect(lambda checked=False, k=key: self._select_page(k))
-
-        layout = QHBoxLayout(btn)
-        layout.setContentsMargins(14, 0, 14, 0)
-        layout.setSpacing(0)
-
-        icon_label = QLabel(icon)
-        icon_label.setObjectName("navIcon")
-        icon_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-
-        text_label = QLabel(label)
-        text_label.setObjectName("navText")
-        text_label.setStyleSheet(
-            "background-color: transparent; color: inherit; font-weight: 600; font-size: 14px;"
-        )
-        text_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-
-        layout.addWidget(icon_label)
-        layout.addWidget(text_label)
-        layout.addStretch()
-
         self._nav_buttons.append(btn)
         return btn
 
@@ -1179,43 +1145,27 @@ class KesselWindow(QMainWindow):
         layout.addSpacing(36)
 
         nav_items = [
-            ("add", "Hinzufügen", "＋", "Text, Dateien oder URLs hinzufügen (Ctrl+1)"),
-            ("search", "Suche", "🔍", "Semantische Suche (Ctrl+2)"),
-            ("buckets", "Buckets", "🗂️", "Automatisch erkannte Themen (Ctrl+3)"),
-            ("chat", "Chat", "💬", "Mit deinem Wissen chatten (Ctrl+4)"),
+            ("add", "Hinzufügen", "Text, Dateien oder URLs hinzufügen (Ctrl+1)"),
+            ("search", "Suche", "Semantische Suche (Ctrl+2)"),
+            ("buckets", "Buckets", "Automatisch erkannte Themen (Ctrl+3)"),
+            ("chat", "Chat", "Mit deinem Wissen chatten (Ctrl+4)"),
         ]
 
-        for key, label, icon, tooltip in nav_items:
-            layout.addWidget(self._build_nav_button(key, label, icon, tooltip))
+        for key, label, tooltip in nav_items:
+            layout.addWidget(self._build_nav_button(key, label, tooltip))
 
         layout.addStretch()
 
-        self._theme_btn = QPushButton()
+        self._theme_btn = QPushButton("Dunkles Design")
         self._theme_btn.setObjectName("navButton")
         self._theme_btn.setCheckable(True)
         self._theme_btn.setChecked(True)
         self._theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._theme_btn.setToolTip("Zwischen hellem und dunklem Design wechseln")
         self._theme_btn.clicked.connect(self._toggle_theme)
-        theme_layout = QHBoxLayout(self._theme_btn)
-        theme_layout.setContentsMargins(14, 0, 14, 0)
-        theme_layout.setSpacing(0)
-        self._theme_icon = QLabel("🌙")
-        self._theme_icon.setObjectName("navIcon")
-        self._theme_icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self._theme_text = QLabel("Dunkles Design")
-        self._theme_text.setStyleSheet(
-            "background-color: transparent; color: inherit; font-weight: 600; font-size: 14px;"
-        )
-        self._theme_text.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        theme_layout.addWidget(self._theme_icon)
-        theme_layout.addWidget(self._theme_text)
-        theme_layout.addStretch()
         layout.addWidget(self._theme_btn)
 
-        settings_btn = self._build_nav_button(
-            "settings", "Einstellungen", "⚙️", "Einstellungen öffnen"
-        )
+        settings_btn = self._build_nav_button("settings", "Einstellungen", "Einstellungen öffnen")
         settings_btn.setCheckable(False)
         settings_btn.clicked.disconnect()
         settings_btn.clicked.connect(self._open_settings)
@@ -1226,8 +1176,7 @@ class KesselWindow(QMainWindow):
     def _toggle_theme(self) -> None:
         self._dark_mode = not self._dark_mode
         self._theme_btn.setChecked(self._dark_mode)
-        self._theme_icon.setText("🌙" if self._dark_mode else "☀️")
-        self._theme_text.setText("Dunkles Design" if self._dark_mode else "Helles Design")
+        self._theme_btn.setText("Dunkles Design" if self._dark_mode else "Helles Design")
         app = QApplication.instance()
         if isinstance(app, QApplication):
             app.setStyleSheet(DARK_STYLESHEET if self._dark_mode else LIGHT_STYLESHEET)
@@ -1312,7 +1261,6 @@ class KesselWindow(QMainWindow):
 
     def _build_empty_state(
         self,
-        icon: str,
         title: str,
         subtitle: str,
         cta_text: str | None = None,
@@ -1322,11 +1270,6 @@ class KesselWindow(QMainWindow):
         layout = QVBoxLayout(widget)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.setSpacing(12)
-
-        icon_label = QLabel(icon)
-        icon_label.setStyleSheet("font-size: 48px; background-color: transparent;")
-        icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(icon_label)
 
         title_label = QLabel(title)
         title_label.setObjectName("emptyTitle")
@@ -1365,7 +1308,6 @@ class KesselWindow(QMainWindow):
         layout.addLayout(stats)
 
         self._add_welcome = self._build_empty_state(
-            icon="🫙",
             title="Dein Kessel ist noch leer",
             subtitle="Wirf Texte, Dateien oder URLs hinein. Kessel merkt sich alles und sortiert es automatisch.",
             cta_text="Ersten Text hinzufügen",
@@ -1534,7 +1476,6 @@ class KesselWindow(QMainWindow):
         layout.addWidget(self._search_scroll, 1)
 
         self._search_empty = self._build_empty_state(
-            icon="🔍",
             title="Noch keine Suche",
             subtitle="Gib oben einen Begriff ein. Kessel sucht nach Bedeutung, nicht nur nach Wörtern.",
         )
@@ -1586,7 +1527,6 @@ class KesselWindow(QMainWindow):
         layout.addWidget(self._buckets_scroll, 1)
 
         self._buckets_empty = self._build_empty_state(
-            icon="🗂️",
             title="Noch keine Buckets",
             subtitle="Füge Texte, Dateien oder URLs hinzu. Kessel gruppiert sie automatisch in Themen-Eimer.",
             cta_text="Inhalt hinzufügen",
@@ -1646,7 +1586,6 @@ class KesselWindow(QMainWindow):
         layout.addWidget(clear_btn, alignment=Qt.AlignmentFlag.AlignLeft)
 
         self._chat_empty = self._build_empty_state(
-            icon="💬",
             title="Noch keine Fragen",
             subtitle="Stelle eine Frage zu deinem gespeicherten Wissen. Kessel beantwortet sie auf Basis deiner Inhalte.",
         )
@@ -2062,10 +2001,6 @@ class KesselWindow(QMainWindow):
         layout = QHBoxLayout(card)
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(12)
-
-        icon = QLabel("🗂️")
-        icon.setStyleSheet("font-size: 24px; background-color: transparent;")
-        layout.addWidget(icon)
 
         text_layout = QVBoxLayout()
         text_layout.setSpacing(2)
