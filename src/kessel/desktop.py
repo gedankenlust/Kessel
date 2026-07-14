@@ -51,7 +51,7 @@ from kessel.store import DocumentStore
 
 # Studio Dark · Linear/Vercel-inspiriert
 # Hintergrund fast schwarz, violette Akzente, deutliche Hierarchie durch Ebenen.
-STYLESHEET = """
+DARK_STYLESHEET = """
 /* Kessel · Studio Dark */
 
 * {
@@ -65,6 +65,10 @@ QMainWindow {
 QWidget {
     background-color: transparent;
     color: #fafafa;
+}
+
+KesselWindow #mainContent {
+    background-color: #09090b;
 }
 
 /* Sidebar */
@@ -312,6 +316,271 @@ QScrollBar::handle:vertical:hover { background: #3f3f46; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
 """
 
+LIGHT_STYLESHEET = """
+/* Kessel · Studio Light */
+
+* {
+    outline: none;
+}
+
+QMainWindow {
+    background-color: #ffffff;
+}
+
+QWidget {
+    background-color: transparent;
+    color: #18181b;
+}
+
+KesselWindow #mainContent {
+    background-color: #ffffff;
+}
+
+/* Sidebar */
+KesselWindow #sidebarFrame {
+    background-color: #fafafa;
+    border-right: 1px solid #e4e4e7;
+}
+
+KesselWindow #sidebarTitle {
+    color: #18181b;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.8px;
+}
+
+KesselWindow #sidebarSubtitle {
+    color: #71717a;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+}
+
+QPushButton#navButton {
+    background-color: transparent;
+    color: #52525b;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-weight: 600;
+    font-size: 14px;
+    text-align: left;
+}
+
+QPushButton#navButton:hover {
+    background-color: #f4f4f5;
+    color: #18181b;
+}
+
+QPushButton#navButton:checked {
+    background-color: rgba(139, 92, 246, 0.10);
+    color: #7c3aed;
+}
+
+QPushButton#navButton:checked:hover {
+    background-color: rgba(139, 92, 246, 0.16);
+}
+
+/* Header */
+KesselWindow #headerFrame {
+    background-color: #ffffff;
+    border-bottom: 1px solid #e4e4e7;
+}
+
+KesselWindow #headerPageTitle {
+    color: #18181b;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.4px;
+}
+
+KesselWindow #headerPageSubtitle {
+    color: #71717a;
+    font-size: 13px;
+}
+
+/* Cards */
+QFrame#card {
+    background-color: #ffffff;
+    border: 1px solid #e4e4e7;
+    border-radius: 14px;
+}
+
+QFrame#cardElevated {
+    background-color: #ffffff;
+    border: 1px solid #d4d4d8;
+    border-radius: 14px;
+}
+
+/* Buttons */
+QPushButton {
+    background-color: #8b5cf6;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-weight: 600;
+    font-size: 13px;
+}
+
+QPushButton:hover {
+    background-color: #7c3aed;
+}
+
+QPushButton:pressed {
+    background-color: #6d28d9;
+}
+
+QPushButton:disabled {
+    background-color: #f4f4f5;
+    color: #a1a1aa;
+}
+
+QPushButton#secondary {
+    background-color: #ffffff;
+    color: #3f3f46;
+    border: 1px solid #e4e4e7;
+}
+
+QPushButton#secondary:hover {
+    background-color: #f4f4f5;
+    border-color: #d4d4d8;
+    color: #18181b;
+}
+
+QPushButton#ghost {
+    background-color: transparent;
+    color: #71717a;
+    border: none;
+    padding: 8px 12px;
+}
+
+QPushButton#ghost:hover {
+    background-color: #f4f4f5;
+    color: #18181b;
+}
+
+/* Inputs */
+QLineEdit, QTextEdit {
+    background-color: #ffffff;
+    border: 1px solid #d4d4d8;
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: #18181b;
+    font-size: 14px;
+}
+
+QLineEdit:focus, QTextEdit:focus {
+    border: 1px solid #8b5cf6;
+}
+
+QLineEdit::placeholder, QTextEdit::placeholder {
+    color: #a1a1aa;
+}
+
+QTextEdit {
+    line-height: 1.6;
+}
+
+QComboBox {
+    background-color: #ffffff;
+    border: 1px solid #d4d4d8;
+    border-radius: 10px;
+    padding: 10px 14px;
+    min-width: 120px;
+    color: #18181b;
+}
+
+QComboBox:focus { border: 1px solid #8b5cf6; }
+QComboBox::drop-down { border: none; width: 24px; }
+QComboBox QAbstractItemView {
+    background-color: #ffffff;
+    border: 1px solid #d4d4d8;
+    border-radius: 10px;
+    color: #18181b;
+    selection-background-color: rgba(139, 92, 246, 0.15);
+}
+
+QSpinBox {
+    background-color: #ffffff;
+    border: 1px solid #d4d4d8;
+    border-radius: 10px;
+    padding: 10px 14px;
+    color: #18181b;
+}
+
+/* Tables */
+QTableWidget {
+    background-color: #ffffff;
+    border: 1px solid #e4e4e7;
+    border-radius: 14px;
+    gridline-color: #e4e4e7;
+    selection-background-color: rgba(139, 92, 246, 0.12);
+}
+
+QTableWidget::item {
+    padding: 14px 16px;
+    border-bottom: 1px solid #e4e4e7;
+    color: #27272a;
+}
+
+QHeaderView::section {
+    background-color: #ffffff;
+    color: #71717a;
+    padding: 14px 16px;
+    border: none;
+    border-bottom: 1px solid #d4d4d8;
+    border-top-left-radius: 14px;
+    border-top-right-radius: 14px;
+    font-weight: 700;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+}
+
+/* Lists */
+QListWidget {
+    background-color: #ffffff;
+    border: 1px solid #e4e4e7;
+    border-radius: 14px;
+    padding: 10px;
+}
+
+QListWidget::item {
+    padding: 16px;
+    border-radius: 10px;
+    color: #3f3f46;
+    font-weight: 500;
+}
+
+QListWidget::item:hover {
+    background-color: #f4f4f5;
+}
+
+QListWidget::item:selected {
+    background-color: rgba(139, 92, 246, 0.12);
+    color: #7c3aed;
+}
+
+/* Labels */
+QLabel { color: #3f3f46; }
+QLabel#sectionLabel { color: #18181b; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }
+QLabel#hintLabel { color: #71717a; font-size: 12px; }
+QLabel#statusLabel { color: #7c3aed; font-size: 13px; font-weight: 600; }
+QLabel#emptyLabel { color: #a1a1aa; font-size: 14px; }
+QLabel#sourceLabel { color: #71717a; font-size: 11px; }
+QLabel#metricValue { color: #18181b; font-size: 28px; font-weight: 800; }
+QLabel#metricLabel { color: #71717a; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+
+QDialog { background-color: #ffffff; }
+
+QScrollBar:vertical { background: #f4f4f5; width: 8px; border-radius: 4px; }
+QScrollBar::handle:vertical { background: #d4d4d8; border-radius: 4px; min-height: 32px; }
+QScrollBar::handle:vertical:hover { background: #a1a1aa; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+"""
+
 
 def _add_shadow(
     widget: QFrame, blur: int = 24, color: tuple[int, int, int, int] = (0, 0, 0, 80)
@@ -517,6 +786,7 @@ class KesselWindow(QMainWindow):
         self._active_workers: list[Worker] = []
         self._nav_buttons: list[QPushButton] = []
         self._pages: dict[str, QWidget] = {}
+        self._dark_mode = True
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -567,6 +837,14 @@ class KesselWindow(QMainWindow):
 
         layout.addStretch()
 
+        self._theme_btn = QPushButton("🌙  Dunkles Design")
+        self._theme_btn.setObjectName("navButton")
+        self._theme_btn.setCheckable(True)
+        self._theme_btn.setChecked(True)
+        self._theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._theme_btn.clicked.connect(self._toggle_theme)
+        layout.addWidget(self._theme_btn)
+
         settings_btn = QPushButton("Einstellungen")
         settings_btn.setObjectName("navButton")
         settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -575,8 +853,17 @@ class KesselWindow(QMainWindow):
 
         return frame
 
+    def _toggle_theme(self) -> None:
+        self._dark_mode = not self._dark_mode
+        self._theme_btn.setChecked(self._dark_mode)
+        self._theme_btn.setText("🌙  Dunkles Design" if self._dark_mode else "☀️  Helles Design")
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            app.setStyleSheet(DARK_STYLESHEET if self._dark_mode else LIGHT_STYLESHEET)
+
     def _build_main(self) -> QWidget:
         widget = QWidget()
+        widget.setObjectName("mainContent")
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -1112,7 +1399,7 @@ def run_desktop() -> None:
     font.setPointSize(13)
     app.setFont(font)
 
-    app.setStyleSheet(STYLESHEET)
+    app.setStyleSheet(DARK_STYLESHEET)
 
     window = KesselWindow()
     window.show()
