@@ -19,8 +19,12 @@ def test_fetch_url(mock_get: MagicMock) -> None:
         <footer>Fusszeile</footer>
     </body></html>
     """
-    mock_response.content = html.encode("utf-8")
+    encoded = html.encode("utf-8")
+    mock_response.url = "https://example.com/artikel"
+    mock_response.iter_content = MagicMock(return_value=[encoded])
+    mock_response.headers = {"Content-Type": "text/html; charset=utf-8"}
     mock_response.raise_for_status = MagicMock()
+    mock_response.history = []
     mock_get.return_value = mock_response
 
     text = fetch_url("https://example.com/artikel")
@@ -40,8 +44,12 @@ def test_is_url() -> None:
 @patch("kessel.ingest.requests.get")
 def test_ingest_url(mock_get: MagicMock) -> None:
     mock_response = MagicMock()
-    mock_response.content = b"<html><body><p>Python ist eine Programmiersprache.</p></body></html>"
+    encoded = b"<html><body><p>Python ist eine Programmiersprache.</p></body></html>"
+    mock_response.url = "https://example.com/python"
+    mock_response.iter_content = MagicMock(return_value=[encoded])
+    mock_response.headers = {"Content-Type": "text/html"}
     mock_response.raise_for_status = MagicMock()
+    mock_response.history = []
     mock_get.return_value = mock_response
 
     chunks = ingest_url("https://example.com/python")

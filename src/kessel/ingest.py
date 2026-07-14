@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import csv
+import ipaddress
 import re
+import socket
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlparse
@@ -279,15 +281,93 @@ def _chunk_id(source: str, index: int, content: str) -> str:
     return sha256(data).hexdigest()[:16]
 
 
-def fetch_url(url: str, timeout: int = 15) -> str:
-    """Holt den Textinhalt einer Webseite."""
+_FORBIDDEN_NETWORKS = [
+    ipaddress.ip_network("0.0.0.0/8"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("224.0.0.0/4"),
+    ipaddress.ip_network("240.0.0.0/4"),
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
+    ipaddress.ip_network("ff00::/8"),
+]
+
+_URL_MAX_BYTES = 10 * 1024 * 1024
+
+
+def _is_forbidden_ip(ip: str) -> bool:
+    """True, wenn die IP zu Loopback/Private/Link-Local/Reserved/Multicast gehört."""
     try:
-        response = requests.get(url, timeout=timeout, headers={"User-Agent": "Kessel/1.0"})
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return True
+    return any(addr in network for network in _FORBIDDEN_NETWORKS)
+
+
+def _resolve_ips(hostname: str) -> list[str]:
+    """Löst einen Hostnamen in IPs auf."""
+    try:
+        return [str(info[4][0]) for info in socket.getaddrinfo(hostname, None)]
+    except socket.gaierror:
+        return []
+
+
+def _is_safe_url(url: str) -> tuple[bool, str]:
+    """Prüft, ob eine URL öffentlich erreichbar ist (kein SSRF)."""
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"}:
+        return False, "Only http and https URLs are allowed."
+    if not parsed.hostname:
+        return False, "URL has no hostname."
+
+    ips = _resolve_ips(parsed.hostname)
+    if not ips:
+        return False, f"Could not resolve hostname: {parsed.hostname}"
+    for ip in ips:
+        if _is_forbidden_ip(ip):
+            return False, f"URL resolves to a forbidden address: {ip}"
+    return True, ""
+
+
+def fetch_url(url: str, timeout: int = 15, max_bytes: int = _URL_MAX_BYTES) -> str:
+    """Holt den Textinhalt einer Webseite."""
+    safe, reason = _is_safe_url(url)
+    if not safe:
+        raise ValueError(f"Unsafe URL: {reason}")
+
+    try:
+        response = requests.get(
+            url,
+            timeout=timeout,
+            headers={"User-Agent": "Kessel/1.0"},
+            stream=True,
+            allow_redirects=True,
+        )
         response.raise_for_status()
     except requests.RequestException as exc:
         raise ValueError(f"Konnte URL nicht laden: {url}. Fehler: {exc}") from exc
 
-    soup = BeautifulSoup(response.content, "html.parser")
+    # Auch alle Redirect-Ziele gegen private IPs prüfen.
+    for resp in response.history + [response]:
+        safe, reason = _is_safe_url(resp.url)
+        if not safe:
+            raise ValueError(f"Redirect led to unsafe URL: {reason}")
+
+    content_type = (response.headers.get("Content-Type") or "").lower()
+    if content_type and not (content_type.startswith("text/") or "html" in content_type):
+        raise ValueError(f"Unsupported content type for URL: {content_type}")
+
+    content_bytes = b""
+    for chunk in response.iter_content(chunk_size=65536):
+        content_bytes += chunk
+        if len(content_bytes) > max_bytes:
+            raise ValueError(f"URL content exceeds {max_bytes} bytes limit.")
+
+    soup = BeautifulSoup(content_bytes, "html.parser")
 
     # Skripte, Styles und Navigations-Elemente entfernen.
     for element in soup(["script", "style", "nav", "footer", "header", "aside"]):
