@@ -24,6 +24,21 @@ def _normalize_keyword(rank: float) -> float:
     return max(0.0, min(1.0, 1.0 + rank / 1000.0))
 
 
+def _lexical_score(query: str, content: str) -> float:
+    """Simple lexical re-ranking bonus based on term overlap and exact phrase."""
+    query_lower = query.lower()
+    content_lower = content.lower()
+    query_terms = [term for term in query_lower.split() if term]
+    if not query_terms:
+        return 0.0
+
+    term_hits = sum(1 for term in query_terms if term in content_lower)
+    overlap = term_hits / len(query_terms)
+
+    phrase_bonus = 0.3 if query_lower in content_lower else 0.0
+    return min(1.0, overlap + phrase_bonus)
+
+
 def search(
     query: str,
     store: DocumentStore | None = None,
@@ -89,7 +104,9 @@ def search(
             }
 
     for item in fused.values():
-        item["score"] = semantic_weight * item["semantic"] + (1 - semantic_weight) * item["keyword"]
+        hybrid = semantic_weight * item["semantic"] + (1 - semantic_weight) * item["keyword"]
+        lexical = _lexical_score(query, item["content"])
+        item["score"] = 0.8 * hybrid + 0.2 * lexical
 
     sorted_results = sorted(fused.values(), key=lambda x: x["score"], reverse=True)[:top_k]
 
