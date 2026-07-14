@@ -150,15 +150,12 @@ KesselWindow #sidebarTitle {{
     color: {c["text"]};
     font-size: 20px;
     font-weight: 800;
-    letter-spacing: -0.5px;
 }}
 
 KesselWindow #sidebarSubtitle {{
     color: {c["textSubtle"]};
     font-size: 10px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 1px;
 }}
 
 QPushButton#navButton {{
@@ -184,16 +181,6 @@ QPushButton#navButton:checked {{
 
 QPushButton#navButton:checked:hover {{
     background-color: {c["border"]};
-}}
-
-QPushButton#navButton QSvgWidget#navIcon {{
-    color: {c["textMuted"]};
-    background-color: transparent;
-}}
-
-QPushButton#navButton:hover QSvgWidget#navIcon,
-QPushButton#navButton:checked QSvgWidget#navIcon {{
-    color: {c["text"]};
 }}
 
 QPushButton#navButton QLabel#navLabel {{
@@ -239,8 +226,6 @@ QLabel#dangerTitle {{
     color: {c["error"]};
     font-size: 13px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
 }}
 
 QPushButton#dangerButton {{
@@ -254,8 +239,7 @@ QPushButton#dangerButton {{
 }}
 
 QPushButton#dangerButton:hover {{
-    background-color: {c["error"]};
-    opacity: 0.85;
+    background-color: #b91c1c;
 }}
 
 /* Header */
@@ -268,7 +252,6 @@ KesselWindow #headerPageTitle {{
     color: {c["text"]};
     font-size: 22px;
     font-weight: 700;
-    letter-spacing: -0.4px;
 }}
 
 KesselWindow #headerPageSubtitle {{
@@ -430,7 +413,7 @@ QLineEdit::placeholder, QTextEdit::placeholder {{
     color: {c["textMuted"]};
 }}
 
-QTextEdit {{ line-height: 1.6; }}
+QTextEdit {{ padding: 8px; }}
 
 QSpinBox {{
     background-color: {c["surface"]};
@@ -441,13 +424,13 @@ QSpinBox {{
 }}
 
 QLabel {{ color: {c["textMuted"]}; }}
-QLabel#hintLabel {{ color: {c["textSubtle"]}; font-size: 12px; line-height: 1.4; }}
+QLabel#hintLabel {{ color: {c["textSubtle"]}; font-size: 12px; }}
 QLabel#statusLabel {{ color: {c["primary"]}; font-size: 13px; font-weight: 600; }}
 QLabel#emptyTitle {{ color: {c["text"]}; font-size: 17px; font-weight: 700; }}
 QLabel#emptySubtitle {{ color: {c["textMuted"]}; font-size: 13px; }}
 QLabel#metricValue {{ color: {c["text"]}; font-size: 28px; font-weight: 800; }}
-QLabel#metricLabel {{ color: {c["textSubtle"]}; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }}
-QLabel#resultPreview {{ color: {c["textMuted"]}; font-size: 13px; line-height: 1.5; }}
+QLabel#metricLabel {{ color: {c["textSubtle"]}; font-size: 11px; font-weight: 700; }}
+QLabel#resultPreview {{ color: {c["textMuted"]}; font-size: 13px; }}
 QLabel#topicName {{ color: {c["text"]}; font-size: 15px; font-weight: 700; }}
 QLabel#topicCount {{ color: {c["textMuted"]}; font-size: 13px; }}
 QLabel#typingIndicator {{ color: {c["textSubtle"]}; font-style: italic; font-size: 14px; }}
