@@ -1909,13 +1909,14 @@ class KesselWindow(QMainWindow):
         if bucket != "-":
             top.addWidget(self._build_badge(bucket))
         top.addStretch()
-        top.addWidget(self._build_badge(f"{score:.2f}", accent=True))
         layout.addLayout(top)
 
         preview = QLabel(content[:220])
         preview.setObjectName("resultPreview")
         preview.setWordWrap(True)
         layout.addWidget(preview)
+
+        layout.addWidget(self._build_relevance_bar(score))
 
         if len(content) > 220:
             expand_btn = QPushButton(t("expand.more"))
@@ -1955,6 +1956,41 @@ class KesselWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl(source))
             return
         QMessageBox.information(self, t("sources.source"), result.chunk.content)
+
+    def _build_relevance_bar(self, score: float) -> QFrame:
+        """Visual relevance indicator: a small horizontal bar plus percentage."""
+        c = _DARK if self._dark_mode else _LIGHT
+        percent = max(0, min(100, int(round(score * 100))))
+        container = QFrame()
+        container.setFixedHeight(18)
+        container_layout = QHBoxLayout(container)
+        container_layout.setContentsMargins(0, 0, 0, 0)
+        container_layout.setSpacing(6)
+
+        track = QFrame()
+        track.setFixedHeight(4)
+        track.setStyleSheet(
+            f"QFrame {{ background-color: {c['surfaceHover']}; border-radius: 2px; }}"
+        )
+        track_layout = QHBoxLayout(track)
+        track_layout.setContentsMargins(0, 0, 0, 0)
+        track_layout.setSpacing(0)
+
+        fill = QFrame()
+        fill.setStyleSheet(f"QFrame {{ background-color: {c['primary']}; border-radius: 2px; }}")
+        empty = QFrame()
+        empty.setStyleSheet("QFrame { background-color: transparent; border-radius: 2px; }")
+        track_layout.addWidget(fill, percent)
+        track_layout.addWidget(empty, 100 - percent)
+
+        label = QLabel(f"{percent}%")
+        label.setStyleSheet(f"color: {c['textSubtle']}; font-size: 11px; font-weight: 600;")
+        label.setFixedWidth(36)
+        label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+        container_layout.addWidget(track, 1)
+        container_layout.addWidget(label)
+        return container
 
     def _build_badge(self, text: str, secondary: bool = False, accent: bool = False) -> QFrame:
         badge = QFrame()
