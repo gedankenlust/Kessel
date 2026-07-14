@@ -14,6 +14,7 @@ import ollama
 from PySide6.QtCore import (
     QEasingCurve,
     QEvent,
+    QPoint,
     QPropertyAnimation,
     QSettings,
     Qt,
@@ -825,12 +826,13 @@ class KesselWindow(QMainWindow):
         self._url_input: QLineEdit
         self._add_text: QTextEdit
         self._add_btn: QPushButton
+        self._add_spinner: QFrame
+        self._add_status: QLabel
         self._url_btn: QPushButton
         self._file_btn: QPushButton
         self._search_btn: QPushButton
         self._send_btn: QPushButton
         self._refine_btn: QPushButton
-        self._add_status: QLabel
         self._add_welcome: QWidget
         self._text_card: QFrame
         self._chat_empty: QWidget
@@ -1137,6 +1139,33 @@ class KesselWindow(QMainWindow):
         card.setObjectName("cardElevated" if elevated else "card")
         return card
 
+    def _build_kessel_spinner(self, parent: QWidget | None = None) -> QFrame:
+        """Subtle bubbling indicator that nods to the Kessel metaphor."""
+        c = _DARK if self._dark_mode else _LIGHT
+        frame = QFrame(parent)
+        frame.setFixedSize(64, 32)
+        frame.setObjectName("kesselSpinner")
+        bubbles: list[QLabel] = []
+        for i in range(3):
+            bubble = QLabel(frame)
+            bubble.setFixedSize(8, 8)
+            bubble.setStyleSheet(f"background-color: {c['primary']}; border-radius: 4px;")
+            bubble.move(12 + i * 20, 12)
+            bubbles.append(bubble)
+            animation = QPropertyAnimation(bubble, b"pos", frame)
+            animation.setDuration(900)
+            animation.setStartValue(QPoint(bubble.x(), 16))
+            animation.setEndValue(QPoint(bubble.x(), 4))
+            animation.setEasingCurve(QEasingCurve.Type.InOutQuad)
+            animation.setLoopCount(-1)
+            animation.setDirection(
+                QPropertyAnimation.Direction.Backward
+                if i % 2
+                else QPropertyAnimation.Direction.Forward
+            )
+            animation.start()
+        return frame
+
     def _build_empty_state(
         self,
         title: str,
@@ -1243,9 +1272,16 @@ class KesselWindow(QMainWindow):
         self._file_btn = file_btn
         layout.addWidget(file_card)
 
+        status_row = QHBoxLayout()
+        status_row.setSpacing(8)
+        self._add_spinner = self._build_kessel_spinner(page)
+        self._add_spinner.hide()
+        status_row.addWidget(self._add_spinner)
         self._add_status = QLabel("")
         self._add_status.setObjectName("statusLabel")
-        layout.addWidget(self._add_status)
+        status_row.addWidget(self._add_status)
+        status_row.addStretch()
+        layout.addLayout(status_row)
 
         layout.addStretch()
         self._refresh_stats()
@@ -1832,6 +1868,7 @@ class KesselWindow(QMainWindow):
         elif task == "ingest" or task == "ingest_url":
             self._file_btn.setEnabled(not loading)
             self._url_btn.setEnabled(not loading)
+            self._add_spinner.setVisible(loading)
         elif task == "search":
             self._search_btn.setEnabled(not loading)
             self._search_btn.setText(t("search.running") if loading else t("search.button"))
