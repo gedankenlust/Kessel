@@ -226,9 +226,18 @@ def chunk_text(
     return chunks
 
 
+_MAX_FILE_BYTES = 256 * 1024 * 1024  # 256 MB per file
+
+
 def ingest_file(path: Path) -> list[DocumentChunk]:
     """Liest eine Datei und zerlegt sie in Chunks."""
     source = str(path.resolve())
+    size = path.stat().st_size
+    if size > _MAX_FILE_BYTES:
+        raise ValueError(
+            f"File too large ({size / 1024 / 1024:.1f} MB): {path.name}. "
+            f"Maximum is {_MAX_FILE_BYTES / 1024 / 1024:.0f} MB."
+        )
     if path.suffix.lower() == ".csv":
         return _chunk_csv(path, source=source)
     text = extract_text(path)

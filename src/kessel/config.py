@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import tomllib
 from pathlib import Path
@@ -78,9 +79,12 @@ class Settings(BaseSettings):
 
     def ensure_dirs(self) -> None:
         """Erstellt benötigte Verzeichnisse, falls sie fehlen."""
-        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.chroma_dir.mkdir(parents=True, exist_ok=True)
         self.blobs_dir.mkdir(parents=True, exist_ok=True)
+        # Harden already-existing directories as well (Unix-only).
+        with contextlib.suppress(OSError):
+            self.data_dir.chmod(0o700)
 
 
 def _write_default_config(path: Path) -> None:
