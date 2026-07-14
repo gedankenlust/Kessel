@@ -812,6 +812,7 @@ class KesselWindow(QMainWindow):
         self._search_empty: QWidget
         self._search_scroll: QScrollArea
         self._search_results_layout: QVBoxLayout
+        self._search_bucket: QComboBox
         self._topics_empty: QWidget
         self._topics_scroll: QScrollArea
         self._topics_layout: QVBoxLayout
@@ -1048,6 +1049,8 @@ class KesselWindow(QMainWindow):
             self._on_refresh_topics()
         elif key == "library":
             self._on_refresh_library()
+        elif key == "search":
+            self._update_search_buckets()
 
     def _wrap_card(self, elevated: bool = False) -> QFrame:
         card = QFrame()
@@ -1201,10 +1204,11 @@ class KesselWindow(QMainWindow):
         self._search_input.returnPressed.connect(self._on_search)
         search_layout.addWidget(self._search_input, 1)
 
-        self._search_bucket = QLineEdit()
+        self._search_bucket = QComboBox()
         self._search_bucket.setPlaceholderText(t("search.filter_topics"))
-        self._search_bucket.setFixedWidth(160)
-        self._search_bucket.returnPressed.connect(self._on_search)
+        self._search_bucket.setFixedWidth(180)
+        self._search_bucket.addItem(t("search.filter_topics"), "")
+        self._search_bucket.currentIndexChanged.connect(self._on_search)
         search_layout.addWidget(self._search_bucket)
 
         search_btn = QPushButton(t("search.button"))
@@ -1763,12 +1767,26 @@ class KesselWindow(QMainWindow):
         self._add_status.setText(t("file.choose") + "…")
         self._run_worker("ingest", path=Path(path_str))
 
+    def _update_search_buckets(self) -> None:
+        current = self._search_bucket.currentData()
+        self._search_bucket.clear()
+        self._search_bucket.addItem(t("search.filter_topics"), "")
+        buckets = sorted(list_buckets(DocumentStore()))
+        for bucket in buckets:
+            self._search_bucket.addItem(bucket, bucket)
+        if current:
+            index = self._search_bucket.findData(current)
+            if index >= 0:
+                self._search_bucket.setCurrentIndex(index)
+
     def _on_search(self) -> None:
         query = self._search_input.text().strip()
         if not query:
             return
         self._set_loading("search", True)
-        bucket = self._search_bucket.text().strip() or None
+        bucket = self._search_bucket.currentData()
+        if not bucket:
+            bucket = None
         self._clear_search_results()
         self._search_empty.setVisible(False)
         self._search_scroll.show()
