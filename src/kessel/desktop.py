@@ -89,7 +89,7 @@ _DARK = {
     "accent": "#60a5fa",
     "accentHover": "#93c5fd",
     "text": "#f5f5f5",
-    "textMuted": "#a3a3a3",
+    "textMuted": "#d4d4d4",
     "textSubtle": "#737373",
     "border": "#262626",
     "borderFocus": "#60a5fa",
@@ -176,7 +176,7 @@ QPushButton#navButton:checked:hover {{
     background-color: {c["border"]};
 }}
 
-QLabel#navIcon {{
+QSvgWidget#navIcon {{
     color: inherit;
     background-color: transparent;
 }}
