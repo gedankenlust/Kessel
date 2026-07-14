@@ -10,6 +10,7 @@ from typing import Any, cast
 from urllib.parse import urlparse
 
 import markdown
+import ollama
 from PySide6.QtCore import (
     QEasingCurve,
     QEvent,
@@ -49,6 +50,7 @@ from kessel.buckets import assign_buckets, list_buckets, refine_all_bucket_names
 from kessel.chat_history import clear_history, get_messages
 from kessel.config import get_settings, load_config, reset_settings, save_config
 from kessel.embeddings import EmbeddingClient, EmbeddingError
+from kessel.health import check_ollama_health
 from kessel.i18n import current_language, set_language, t
 from kessel.ingest import (
     ingest_directory,
@@ -586,6 +588,19 @@ class Worker(QThread):
                 "buckets": len(list_buckets(self._store)),
             }
 
+        if self.task == "health_check":
+            return check_ollama_health()
+
+        if self.task == "pull_models":
+            models: list[str] = self.kwargs["models"]
+            client = ollama.Client(host=get_settings().ollama_url)
+            for model in models:
+                try:
+                    client.pull(model)
+                except Exception as exc:
+                    raise EmbeddingError(f"Could not pull model {model}: {exc}") from exc
+            return models
+
         if self.task == "library":
             sources = self._store.list_sources()
             return [(source, self._store.count_source(source)) for source in sources]
@@ -844,6 +859,12 @@ class KesselWindow(QMainWindow):
         start_page = self._last_page if self._last_page in self._pages else "add"
         self._select_page(start_page)
         self._setup_shortcuts()
+
+        # Check Ollama/model availability after the UI is visible.
+        QTimer.singleShot(500, self._run_health_check)
+
+    def _run_health_check(self) -> None:
+        self._run_worker("health_check")
 
     def resizeEvent(self, event: Any) -> None:
         super().resizeEvent(event)
@@ -1696,6 +1717,51 @@ class KesselWindow(QMainWindow):
                 self._refresh_stats()
                 self._load_chat_history()
 
+    def _show_health_dialog(self, missing: list[str], error: str | None) -> None:
+        """Warn the user when Ollama is missing or required models are absent."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle(t("health.title"))
+        dialog.setMinimumWidth(420)
+        layout = QVBoxLayout(dialog)
+        layout.setSpacing(16)
+
+        title = QLabel(t("health.title"))
+        title.setStyleSheet("font-size: 17px; font-weight: 700;")
+        layout.addWidget(title)
+
+        if error:
+            msg = QLabel(t("health.connection_error", error=error))
+        else:
+            msg = QLabel(t("health.missing_models", models=", ".join(missing)))
+        msg.setWordWrap(True)
+        layout.addWidget(msg)
+
+        hint = QLabel(t("health.hint"))
+        hint.setWordWrap(True)
+        hint.setStyleSheet("font-size: 12px;")
+        layout.addWidget(hint)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        ok_btn = QPushButton(t("health.continue_anyway"))
+        ok_btn.setObjectName("secondary")
+        ok_btn.clicked.connect(dialog.accept)
+        buttons.addWidget(ok_btn)
+
+        if missing and not error:
+            pull_btn = QPushButton(t("health.pull_models"))
+            pull_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            pull_btn.clicked.connect(lambda: self._pull_models(missing, dialog))
+            buttons.addWidget(pull_btn)
+
+        layout.addLayout(buttons)
+        dialog.exec()
+
+    def _pull_models(self, models: list[str], parent: QDialog) -> None:
+        """Start pulling missing models in the background."""
+        parent.accept()
+        self._run_worker("pull_models", models=models)
+
     def _run_worker(self, task: str, **kwargs: Any) -> Worker:
         worker = Worker(task, **kwargs)
         self._active_workers.append(worker)
@@ -1803,6 +1869,12 @@ class KesselWindow(QMainWindow):
                 self._streaming_label = None
                 self._streaming_text = ""
             self._chat_empty.setVisible(False)
+        elif task == "health_check":
+            healthy, missing, error = result
+            if not healthy:
+                self._show_health_dialog(missing, error)
+        elif task == "pull_models":
+            self._show_toast(t("health.models_ready", models=", ".join(result)), kind="success")
         elif task == "stats":
             self._update_stats(result)
         elif task == "library":
