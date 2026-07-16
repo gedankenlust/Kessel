@@ -1,11 +1,29 @@
-# Kessel
+<div align="center">
+  <img src="assets/app_icon.png" width="128" alt="Kessel Logo">
+  <h1>Kessel</h1>
 
-<img src="assets/app_icon.png" width="128" align="right">
-> A local knowledge pot with RAG. Throw in text, files, folders or web pages — Kessel remembers everything, automatically sorts it into topic buckets and lets you search semantically or chat with it later. Everything runs locally on your machine.
->
+  <p>
+    <b>A local knowledge pot with RAG. Throw in text, files, folders or web pages — Kessel remembers everything, automatically sorts it into topic buckets and lets you search semantically or chat with it later.</b><br>
+    <i>Everything runs completely locally on your machine via Ollama.</i>
+  </p>
+
+  <p>
+    <a href="https://github.com/gedankenlust/Kessel/releases"><img src="https://img.shields.io/badge/version-1.0.0-blue.svg" alt="Version"></a>
+    <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg" alt="Python Version"></a>
+    <a href="https://ollama.com/"><img src="https://img.shields.io/badge/AI-Ollama-black.svg" alt="Ollama"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License"></a>
+  </p>
+</div>
+
+<br>
+
+<div align="center">
+  <img src="assets/main.png" alt="Kessel Desktop App" width="800">
+</div>
+
+<br>
+
 > Source code and documentation are in English; the app UI can be switched between English and German.
-
-> Note: The desktop UI is under active development and is continuously improved.
 
 ## Features
 
