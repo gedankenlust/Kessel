@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QDialog,
+    QFrame,
+    QLabel,
+    QLineEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
 from kessel.i18n import t
 from kessel.ingest import is_url
@@ -14,18 +21,31 @@ class OmniboxDialog(QDialog):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(t("omnibox.title"))
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(520)
+
         layout = QVBoxLayout(self)
-        layout.setSpacing(12)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setSpacing(0)
+
+        card = QFrame()
+        card.setObjectName("card")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(20, 20, 20, 20)
+        card_layout.setSpacing(12)
 
         hint = QLabel(t("omnibox.hint"))
+        hint.setObjectName("hintLabel")
         hint.setWordWrap(True)
-        layout.addWidget(hint)
+        card_layout.addWidget(hint)
 
         self._input = QLineEdit()
         self._input.setPlaceholderText(t("omnibox.placeholder"))
+        self._input.setMinimumHeight(44)
         self._input.returnPressed.connect(self._submit)
-        layout.addWidget(self._input)
+        card_layout.addWidget(self._input)
+
+        layout.addWidget(card)
+        layout.addStretch()
 
         self._action: tuple[str, str] | None = None
 

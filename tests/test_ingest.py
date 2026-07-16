@@ -61,7 +61,7 @@ def test_extract_csv(tmp_path: Path) -> None:
 
 
 def test_extract_text_unsupported(tmp_path: Path) -> None:
-    file_path = tmp_path / "image.png"
-    file_path.write_bytes(b"\x89PNG")
+    file_path = tmp_path / "unknown.xyz"
+    file_path.write_bytes(b"xyz")
     with pytest.raises(ValueError):
         extract_text(file_path)

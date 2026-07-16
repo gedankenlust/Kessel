@@ -58,3 +58,9 @@ design-system/
 
 # uv
 # uv.lock is intentionally committed for reproducible installs
+
+# AI Agent Artifacts
+.agents/
+.claude/
+STYLESEED.md
+skills-lock.json

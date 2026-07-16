@@ -34,8 +34,27 @@ _LIST_QUERY_KEYWORDS = (
 
 
 def _is_list_query(question: str) -> bool:
-    lowered = question.lower()
-    return any(kw in lowered for kw in _LIST_QUERY_KEYWORDS)
+    import ollama
+
+    from kessel.config import get_settings
+
+    settings = get_settings()
+    prompt = (
+        "Respond with exactly 'YES' if the user is asking for a comprehensive list, "
+        "enumeration, or all items of a certain kind. Otherwise respond with 'NO'.\n"
+        f"Question: {question}"
+    )
+    try:
+        client = ollama.Client(host=settings.ollama_url)
+        response = client.chat(
+            model=settings.chat_model,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        answer = str(response["message"]["content"]).strip().upper()
+        return "YES" in answer
+    except Exception:
+        lowered = question.lower()
+        return any(kw in lowered for kw in _LIST_QUERY_KEYWORDS)
 
 
 class ChatError(Exception):

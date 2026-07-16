@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import os
 import re
 import sys
 import threading
@@ -78,21 +79,34 @@ def _rgba(hex_color: str, alpha: float) -> str:
     return f"rgba({r}, {g}, {b}, {alpha})"
 
 
-# Design tokens — minimal, high-contrast, calm. Light mode is default.
+def _prefers_reduced_motion() -> bool:
+    """Honor accessibility requests to minimize animation."""
+    return os.environ.get("KESSEL_REDUCED_MOTION", "").lower() in ("1", "true", "yes")
+
+
+# Locked motion seed: Spring — responsive, never blocking.
+_SPRING = QEasingCurve.Type.OutBack
+
+
+# Design tokens — StyleSeed locked: one teal accent, Inter font, calm & focused.
 _LIGHT = {
-    "bg": "#fafafa",
+    "bg": "#f3f4f6",
     "surface": "#ffffff",
     "surfaceHover": "#f5f5f5",
-    "primary": "#2563eb",
-    "primaryHover": "#1d4ed8",
-    "accent": "#2563eb",
-    "accentHover": "#1d4ed8",
-    "text": "#171717",
+    "primary": "#0D9488",
+    "primaryHover": "#0F766E",
+    "accent": "#0D9488",
+    "accentHover": "#0F766E",
+    "accentFill": "#0F766E",
+    "accentFillHover": "#115E59",
+    "onAccent": "#ffffff",
+    "text": "#1f2937",
     "textMuted": "#525252",
     "textSubtle": "#737373",
     "border": "#e5e5e5",
-    "borderFocus": "#2563eb",
+    "borderFocus": "#0D9488",
     "error": "#dc2626",
+    "errorHover": "#b91c1c",
     "success": "#16a34a",
     "shadow": "rgba(0, 0, 0, 0.06)",
 }
@@ -101,16 +115,20 @@ _DARK = {
     "bg": "#0a0a0a",
     "surface": "#141414",
     "surfaceHover": "#1f1f1f",
-    "primary": "#60a5fa",
-    "primaryHover": "#93c5fd",
-    "accent": "#60a5fa",
-    "accentHover": "#93c5fd",
-    "text": "#f5f5f5",
+    "primary": "#2DD4BF",
+    "primaryHover": "#5EEAD4",
+    "accent": "#2DD4BF",
+    "accentHover": "#5EEAD4",
+    "accentFill": "#0D9488",
+    "accentFillHover": "#0F766E",
+    "onAccent": "#ffffff",
+    "text": "#f9fafb",
     "textMuted": "#d4d4d4",
-    "textSubtle": "#737373",
+    "textSubtle": "#a1a1aa",
     "border": "#262626",
-    "borderFocus": "#60a5fa",
+    "borderFocus": "#2DD4BF",
     "error": "#ef4444",
+    "errorHover": "#f87171",
     "success": "#22c55e",
     "shadow": "rgba(0, 0, 0, 0.35)",
 }
@@ -118,6 +136,8 @@ _DARK = {
 
 def _stylesheet(dark: bool) -> str:
     c = _DARK if dark else _LIGHT
+    # Light mode: rely on tone separation; dark mode: hairline borders + tonal ramp.
+    card_border = f"1px solid {c['border']}" if dark else "none"
     return f"""
 QMainWindow {{ background-color: {c["bg"]}; }}
 QWidget {{ background-color: transparent; color: {c["text"]}; }}
@@ -143,7 +163,7 @@ KesselWindow #dropOverlay {{
 }}
 KesselWindow #dropOverlay QLabel {{
     color: {c["primary"]};
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 700;
 }}
 
@@ -155,13 +175,13 @@ KesselWindow #sidebarFrame {{
 
 KesselWindow #sidebarTitle {{
     color: {c["text"]};
-    font-size: 20px;
-    font-weight: 800;
+    font-size: 22px;
+    font-weight: 700;
 }}
 
 KesselWindow #sidebarSubtitle {{
     color: {c["textSubtle"]};
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 700;
 }}
 
@@ -182,12 +202,12 @@ QPushButton#navButton:hover {{
 }}
 
 QPushButton#navButton:checked {{
-    background-color: {c["surfaceHover"]};
-    color: {c["text"]};
+    background-color: {_rgba(c["primary"], 0.08)};
+    color: {c["primaryHover"]};
 }}
 
 QPushButton#navButton:checked:hover {{
-    background-color: {c["border"]};
+    background-color: {_rgba(c["primary"], 0.12)};
 }}
 
 QPushButton#navButton QLabel#navLabel {{
@@ -197,16 +217,19 @@ QPushButton#navButton QLabel#navLabel {{
     font-size: 13px;
 }}
 
-QPushButton#navButton:hover QLabel#navLabel,
-QPushButton#navButton:checked QLabel#navLabel {{
+QPushButton#navButton:hover QLabel#navLabel {{
     color: {c["text"]};
+}}
+
+QPushButton#navButton:checked QLabel#navLabel {{
+    color: {c["primaryHover"]};
 }}
 
 QPushButton#themeChip {{
     background-color: {c["surfaceHover"]};
     color: {c["textMuted"]};
     border: 1px solid {c["border"]};
-    border-radius: 20px;
+    border-radius: 10px;
     padding: 8px 14px;
     font-weight: 600;
     font-size: 12px;
@@ -220,13 +243,13 @@ QPushButton#themeChip:hover {{
 QPushButton#themeChip:checked {{
     background-color: {_rgba(c["primary"], 0.06)};
     border-color: {_rgba(c["primary"], 0.25)};
-    color: {c["primary"]};
+    color: {c["primaryHover"]};
 }}
 
 QFrame#dangerCard {{
     background-color: {c["surface"]};
     border: 1px solid {_rgba(c["error"], 0.19)};
-    border-radius: 12px;
+    border-radius: 14px;
 }}
 
 QLabel#dangerTitle {{
@@ -237,16 +260,17 @@ QLabel#dangerTitle {{
 
 QPushButton#dangerButton {{
     background-color: {c["error"]};
-    color: #ffffff;
+    color: {c["onAccent"]};
     border: none;
-    border-radius: 8px;
-    padding: 8px 16px;
+    border-radius: 10px;
+    padding: 10px 20px;
+    min-height: 34px;
     font-weight: 600;
     font-size: 12px;
 }}
 
 QPushButton#dangerButton:hover {{
-    background-color: #b91c1c;
+    background-color: {c["errorHover"]};
 }}
 
 /* Header */
@@ -262,54 +286,56 @@ KesselWindow #headerPageTitle {{
 }}
 
 KesselWindow #headerPageSubtitle {{
-    color: {c["textSubtle"]};
+    color: {c["textMuted"]};
     font-size: 13px;
 }}
 
-/* Cards */
+/* Cards — light mode uses tone separation, dark mode uses hairline borders. */
 QFrame#card {{
     background-color: {c["surface"]};
-    border: 1px solid {c["border"]};
+    border: {card_border};
     border-radius: 14px;
 }}
 
 QFrame#cardElevated {{
     background-color: {c["surface"]};
-    border: 1px solid {c["border"]};
+    border: {card_border};
     border-radius: 14px;
 }}
 
 QFrame#metricCard {{
     background-color: {c["surface"]};
-    border: 1px solid {c["border"]};
-    border-radius: 12px;
+    border: {card_border};
+    border-radius: 14px;
 }}
 
 QFrame#resultCard {{
     background-color: {c["surface"]};
-    border: 1px solid {c["border"]};
-    border-radius: 12px;
+    border: {card_border};
+    border-radius: 14px;
 }}
 
 QFrame#resultCard:hover {{
+    border: {card_border};
     border-color: {_rgba(c["primary"], 0.25)};
     background-color: {c["surfaceHover"]};
 }}
 
 QFrame#topicCard {{
     background-color: {c["surface"]};
-    border: 1px solid {c["border"]};
-    border-radius: 12px;
+    border: {card_border};
+    border-radius: 14px;
 }}
 
 QFrame#topicCard:hover {{
+    border: {card_border};
     border-color: {_rgba(c["primary"], 0.25)};
     background-color: {c["surfaceHover"]};
 }}
 
 QFrame#badge {{
     background-color: {_rgba(c["primary"], 0.06)};
-    color: {c["primary"]};
+    color: {c["primaryHover"]};
     border-radius: 6px;
     padding: 2px 8px;
 }}
@@ -323,14 +349,14 @@ QFrame#badgeSecondary {{
 
 QFrame#badgeAccent {{
     background-color: {_rgba(c["accent"], 0.06)};
-    color: {c["accent"]};
+    color: {c["accentHover"]};
     border-radius: 6px;
     padding: 2px 8px;
 }}
 
 QFrame#toast {{
     background-color: {c["surface"]};
-    border: 1px solid {c["border"]};
+    border: {card_border};
     border-radius: 10px;
 }}
 
@@ -352,8 +378,8 @@ QLabel#toastTextError {{ color: {c["error"]}; font-size: 13px; font-weight: 600;
 
 /* Buttons */
 QPushButton {{
-    background-color: {c["accent"]};
-    color: #ffffff;
+    background-color: {c["accentFill"]};
+    color: {c["onAccent"]};
     border: none;
     border-radius: 10px;
     padding: 10px 20px;
@@ -362,8 +388,8 @@ QPushButton {{
     font-size: 14px;
 }}
 
-QPushButton:hover {{ background-color: {c["accentHover"]}; }}
-QPushButton:pressed {{ background-color: {c["accent"]}; }}
+QPushButton:hover {{ background-color: {c["accentFillHover"]}; }}
+QPushButton:pressed {{ background-color: {c["accentFill"]}; }}
 QPushButton:disabled {{ background-color: {c["surfaceHover"]}; color: {c["textSubtle"]}; }}
 
 QPushButton#secondary {{
@@ -381,7 +407,8 @@ QPushButton#ghost {{
     background-color: transparent;
     color: {c["textMuted"]};
     border: none;
-    padding: 8px 12px;
+    padding: 10px 12px;
+    min-height: 34px;
 }}
 
 QPushButton#ghost:hover {{
@@ -391,7 +418,7 @@ QPushButton#ghost:hover {{
 
 QPushButton#expandToggle {{
     background-color: transparent;
-    color: {c["primary"]};
+    color: {c["primaryHover"]};
     border: none;
     padding: 0px;
     min-height: 0px;
@@ -400,14 +427,15 @@ QPushButton#expandToggle {{
     text-align: left;
 }}
 
-QPushButton#expandToggle:hover {{ color: {c["primaryHover"]}; }}
+QPushButton#expandToggle:hover {{ color: {c["primary"]}; }}
 
 /* Inputs */
 QLineEdit, QTextEdit {{
     background-color: {c["surface"]};
     border: 1px solid {c["border"]};
     border-radius: 10px;
-    padding: 12px 14px;
+    padding: 10px 14px;
+    min-height: 34px;
     color: {c["text"]};
     font-size: 14px;
 }}
@@ -420,25 +448,26 @@ QLineEdit::placeholder, QTextEdit::placeholder {{
     color: {c["textMuted"]};
 }}
 
-QTextEdit {{ padding: 8px; }}
+QTextEdit {{ padding: 10px; }}
 
 QSpinBox {{
     background-color: {c["surface"]};
     border: 1px solid {c["border"]};
     border-radius: 10px;
     padding: 10px 14px;
+    min-height: 34px;
     color: {c["text"]};
 }}
 
 QLabel {{ color: {c["textMuted"]}; }}
 QLabel#hintLabel {{ color: {c["textSubtle"]}; font-size: 12px; }}
-QLabel#statusLabel {{ color: {c["primary"]}; font-size: 13px; font-weight: 600; }}
+QLabel#statusLabel {{ color: {c["textMuted"]}; font-size: 13px; font-weight: 600; }}
 QLabel#emptyTitle {{ color: {c["text"]}; font-size: 17px; font-weight: 700; }}
 QLabel#emptySubtitle {{ color: {c["textMuted"]}; font-size: 13px; }}
 QLabel#metricValue {{ color: {c["text"]}; font-size: 28px; font-weight: 800; }}
-QLabel#metricLabel {{ color: {c["textSubtle"]}; font-size: 11px; font-weight: 700; }}
+QLabel#metricLabel {{ color: {c["textSubtle"]}; font-size: 12px; font-weight: 700; }}
 QLabel#resultPreview {{ color: {c["textMuted"]}; font-size: 13px; }}
-QLabel#topicName {{ color: {c["text"]}; font-size: 15px; font-weight: 700; }}
+QLabel#topicName {{ color: {c["text"]}; font-size: 17px; font-weight: 700; }}
 QLabel#topicCount {{ color: {c["textMuted"]}; font-size: 13px; }}
 QLabel#typingIndicator {{ color: {c["textSubtle"]}; font-style: italic; font-size: 14px; }}
 
@@ -466,9 +495,19 @@ def _icon(name: str, size: int = 20) -> QSvgWidget:
     return svg
 
 
+# Matches `_LIGHT["shadow"]` (rgba(0, 0, 0, 0.06)) for ≤ 8 % elevation.
+_LIGHT_SHADOW: tuple[int, int, int, int] = (0, 0, 0, 15)
+
+
 def _add_shadow(
-    widget: QWidget, blur: int = 20, color: tuple[int, int, int, int] = (0, 0, 0, 40)
+    widget: QWidget,
+    dark: bool,
+    blur: int = 20,
+    color: tuple[int, int, int, int] = _LIGHT_SHADOW,
 ) -> None:
+    # Dark mode elevation is expressed via tonal surface ramp + hairlines, not drop shadows.
+    if dark:
+        return
     effect = QGraphicsDropShadowEffect(widget)
     effect.setBlurRadius(blur)
     effect.setColor(QColor(*color))
@@ -480,7 +519,12 @@ class Toast(QWidget):
     """Short auto-dismissing status message."""
 
     def __init__(
-        self, parent: QWidget, message: str, kind: str = "info", duration_ms: int = 3000
+        self,
+        parent: QWidget,
+        message: str,
+        kind: str = "info",
+        duration_ms: int = 3000,
+        dark: bool = False,
     ) -> None:
         super().__init__(parent)
         self.setObjectName(f"toast{kind.capitalize()}")
@@ -497,21 +541,25 @@ class Toast(QWidget):
         close_btn.setObjectName("ghost")
         close_btn.setFixedSize(24, 24)
         close_btn.setToolTip(t("toast.close"))
+        close_btn.setAccessibleName(t("toast.close"))
         close_btn.clicked.connect(self.hide)
         layout.addWidget(close_btn)
 
-        _add_shadow(self, blur=16, color=(0, 0, 0, 50))
+        _add_shadow(self, dark=dark, blur=16, color=(0, 0, 0, 20))
         self.setMaximumWidth(360)
         self.adjustSize()
 
         QTimer.singleShot(duration_ms, self._fade_out)
 
     def _fade_out(self) -> None:
+        if _prefers_reduced_motion():
+            self.deleteLater()
+            return
         self._animation = QPropertyAnimation(self, b"windowOpacity")
         self._animation.setDuration(200)
         self._animation.setStartValue(1.0)
         self._animation.setEndValue(0.0)
-        self._animation.setEasingCurve(QEasingCurve.Type.InOutQuad)
+        self._animation.setEasingCurve(_SPRING)
         self._animation.finished.connect(self.deleteLater)
         self._animation.start()
 
@@ -666,13 +714,14 @@ class SettingsDialog(QDialog):
         self._build_ui()
 
     def _build_ui(self) -> None:
+        is_dark = self.palette().color(self.palette().ColorRole.Window).lightness() < 128
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(20)
 
         card = QFrame()
         card.setObjectName("cardElevated")
-        _add_shadow(card, blur=24, color=(0, 0, 0, 60))
+        _add_shadow(card, dark=is_dark, blur=24, color=(0, 0, 0, 20))
         form = QVBoxLayout(card)
         form.setContentsMargins(20, 20, 20, 20)
         form.setSpacing(14)
@@ -692,9 +741,8 @@ class SettingsDialog(QDialog):
 
         self._ollama_warning = QLabel("")
         self._ollama_warning.setWordWrap(True)
-        is_dark = self.palette().color(self.palette().ColorRole.Window).lightness() < 128
-        error_color = "#ef4444" if is_dark else "#dc2626"
-        self._ollama_warning.setStyleSheet(f"color: {error_color}; font-size: 12px;")
+        c = _DARK if is_dark else _LIGHT
+        self._ollama_warning.setStyleSheet(f"color: {c['error']}; font-size: 12px;")
         self._ollama_warning.hide()
         form.addWidget(self._ollama_warning)
         self._ollama_url_input.textChanged.connect(self._update_ollama_warning)
@@ -827,6 +875,24 @@ class SettingsDialog(QDialog):
         return self._data_cleared
 
 
+class AudioTranscriber(QThread):
+    finished_transcription = Signal(str)
+    error = Signal(str)
+
+    def __init__(self, audio_data: Any) -> None:
+        super().__init__()
+        self.audio_data = audio_data
+
+    def run(self) -> None:
+        try:
+            from kessel.audio import transcribe_audio
+
+            text = transcribe_audio(self.audio_data)
+            self.finished_transcription.emit(text)
+        except Exception as exc:
+            self.error.emit(str(exc))
+
+
 class KesselWindow(QMainWindow):
     """Main window of the Kessel desktop app."""
 
@@ -877,11 +943,17 @@ class KesselWindow(QMainWindow):
         self._topics_scroll: QScrollArea
         self._topics_layout: QVBoxLayout
         self._topic_filter: QLineEdit
+        self._topics_spinner: QFrame
+        self._topics_status: QLabel
         self._library_empty: QWidget
         self._library_scroll: QScrollArea
         self._library_container: QWidget
         self._library_layout: QVBoxLayout
         self._library_refresh_btn: QPushButton
+        self._library_spinner: QFrame
+        self._library_status: QLabel
+        self._map_spinner: QFrame
+        self._map_status: QLabel
         self._stat_entries_value: QLabel
         self._stat_topics_value: QLabel
 
@@ -1011,7 +1083,7 @@ class KesselWindow(QMainWindow):
         self._url_input.selectAll()
 
     def _show_toast(self, message: str, kind: str = "info", duration_ms: int = 3000) -> None:
-        toast = Toast(self, message, kind=kind, duration_ms=duration_ms)
+        toast = Toast(self, message, kind=kind, duration_ms=duration_ms, dark=self._dark_mode)
         toast.adjustSize()
         margin = 24
         x = self.width() - toast.width() - margin
@@ -1203,17 +1275,20 @@ class KesselWindow(QMainWindow):
         frame.setFixedSize(64, 32)
         frame.setObjectName("kesselSpinner")
         bubbles: list[QLabel] = []
+        reduced_motion = _prefers_reduced_motion()
         for i in range(3):
             bubble = QLabel(frame)
             bubble.setFixedSize(8, 8)
             bubble.setStyleSheet(f"background-color: {c['primary']}; border-radius: 4px;")
             bubble.move(12 + i * 20, 12)
             bubbles.append(bubble)
+            if reduced_motion:
+                continue
             animation = QPropertyAnimation(bubble, b"pos", frame)
             animation.setDuration(900)
             animation.setStartValue(QPoint(bubble.x(), 16))
             animation.setEndValue(QPoint(bubble.x(), 4))
-            animation.setEasingCurve(QEasingCurve.Type.InOutQuad)
+            animation.setEasingCurve(_SPRING)
             animation.setLoopCount(-1)
             animation.setDirection(
                 QPropertyAnimation.Direction.Backward
@@ -1421,7 +1496,10 @@ class KesselWindow(QMainWindow):
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(20)
 
-        header = QHBoxLayout()
+        header_card = self._wrap_card()
+        header = QHBoxLayout(header_card)
+        header.setContentsMargins(16, 12, 16, 12)
+        header.setSpacing(12)
         self._topic_filter = QLineEdit()
         self._topic_filter.setPlaceholderText(t("topics.placeholder"))
         self._topic_filter.textChanged.connect(self._on_filter_topics)
@@ -1440,7 +1518,18 @@ class KesselWindow(QMainWindow):
         refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         refresh_btn.clicked.connect(self._on_refresh_topics)
         header.addWidget(refresh_btn)
-        layout.addLayout(header)
+        layout.addWidget(header_card)
+
+        topics_status_row = QHBoxLayout()
+        topics_status_row.setSpacing(8)
+        self._topics_spinner = self._build_kessel_spinner(page)
+        self._topics_spinner.hide()
+        topics_status_row.addWidget(self._topics_spinner)
+        self._topics_status = QLabel("")
+        self._topics_status.setObjectName("statusLabel")
+        topics_status_row.addWidget(self._topics_status)
+        topics_status_row.addStretch()
+        layout.addLayout(topics_status_row)
 
         self._topics_scroll = QScrollArea()
         self._topics_scroll.setWidgetResizable(True)
@@ -1469,7 +1558,10 @@ class KesselWindow(QMainWindow):
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(20)
 
-        header = QHBoxLayout()
+        header_card = self._wrap_card()
+        header = QHBoxLayout(header_card)
+        header.setContentsMargins(16, 12, 16, 12)
+        header.setSpacing(12)
         refresh_btn = QPushButton(t("topics.refresh"))
         refresh_btn.setObjectName("secondary")
         refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1477,7 +1569,18 @@ class KesselWindow(QMainWindow):
         self._map_refresh_btn = refresh_btn
         header.addWidget(refresh_btn)
         header.addStretch()
-        layout.addLayout(header)
+        layout.addWidget(header_card)
+
+        map_status_row = QHBoxLayout()
+        map_status_row.setSpacing(8)
+        self._map_spinner = self._build_kessel_spinner(page)
+        self._map_spinner.hide()
+        map_status_row.addWidget(self._map_spinner)
+        self._map_status = QLabel("")
+        self._map_status.setObjectName("statusLabel")
+        map_status_row.addWidget(self._map_status)
+        map_status_row.addStretch()
+        layout.addLayout(map_status_row)
 
         self._map_scroll = QScrollArea()
         self._map_scroll.setWidgetResizable(True)
@@ -1501,6 +1604,7 @@ class KesselWindow(QMainWindow):
         return page
 
     def _on_refresh_map(self) -> None:
+        self._set_loading("map", True)
         self._run_worker("map")
 
     def _display_map(self, counts: dict[str, int]) -> None:
@@ -1530,9 +1634,10 @@ class KesselWindow(QMainWindow):
         bubble = QFrame()
         bubble.setFixedSize(size, size)
         bubble.setCursor(Qt.CursorShape.PointingHandCursor)
+        bubble_border = f"1px solid {_rgba(c['primary'], 0.3)}" if self._dark_mode else "none"
         bubble.setStyleSheet(
-            f"QFrame {{ background-color: {_rgba(c['primary'], 0.12)}; "
-            f"border: 1px solid {_rgba(c['primary'], 0.3)}; "
+            f"QFrame {{ background-color: {c['surfaceHover']}; "
+            f"border: {bubble_border}; "
             f"border-radius: {size // 2}px; }}"
         )
         bubble.setToolTip(t("library.chunks", count=count))
@@ -1553,7 +1658,10 @@ class KesselWindow(QMainWindow):
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(20)
 
-        header = QHBoxLayout()
+        header_card = self._wrap_card()
+        header = QHBoxLayout(header_card)
+        header.setContentsMargins(16, 12, 16, 12)
+        header.setSpacing(12)
         refresh_btn = QPushButton(t("library.refresh"))
         refresh_btn.setObjectName("secondary")
         refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1561,7 +1669,18 @@ class KesselWindow(QMainWindow):
         self._library_refresh_btn = refresh_btn
         header.addWidget(refresh_btn)
         header.addStretch()
-        layout.addLayout(header)
+        layout.addWidget(header_card)
+
+        library_status_row = QHBoxLayout()
+        library_status_row.setSpacing(8)
+        self._library_spinner = self._build_kessel_spinner(page)
+        self._library_spinner.hide()
+        library_status_row.addWidget(self._library_spinner)
+        self._library_status = QLabel("")
+        self._library_status.setObjectName("statusLabel")
+        library_status_row.addWidget(self._library_status)
+        library_status_row.addStretch()
+        layout.addLayout(library_status_row)
 
         self._library_scroll = QScrollArea()
         self._library_scroll.setWidgetResizable(True)
@@ -1585,6 +1704,7 @@ class KesselWindow(QMainWindow):
         return page
 
     def _on_refresh_library(self) -> None:
+        self._set_loading("library", True)
         self._run_worker("library")
 
     def _display_library(self, sources: list[tuple[str, int]]) -> None:
@@ -1612,9 +1732,10 @@ class KesselWindow(QMainWindow):
         c = _DARK if self._dark_mode else _LIGHT
         card = QFrame()
         card.setObjectName("card")
+        row_border = f"1px solid {c['border']}" if self._dark_mode else "none"
         card.setStyleSheet(
             f"QFrame#card {{ background-color: {c['surface']}; "
-            f"border: 1px solid {c['border']}; border-radius: 10px; }}"
+            f"border: {row_border}; border-radius: 14px; }}"
         )
         layout = QHBoxLayout(card)
         layout.setContentsMargins(16, 12, 16, 12)
@@ -1624,7 +1745,7 @@ class KesselWindow(QMainWindow):
         text_layout.setSpacing(2)
         name_label = QLabel(source)
         name_label.setObjectName("topicName")
-        name_label.setStyleSheet(f"color: {c['text']}; font-weight: 600; font-size: 14px;")
+        name_label.setStyleSheet(f"color: {c['text']};")
         name_label.setWordWrap(True)
         text_layout.addWidget(name_label)
         count_label = QLabel(t("library.chunks", count=count))
@@ -1710,6 +1831,13 @@ class KesselWindow(QMainWindow):
         self._chat_input.installEventFilter(self)
         input_layout.addWidget(self._chat_input, 1)
 
+        mic_btn = QPushButton("🎤")
+        mic_btn.setToolTip("Spracheingabe (Start/Stop)")
+        mic_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        mic_btn.clicked.connect(self._on_mic_clicked)
+        input_layout.addWidget(mic_btn)
+        self._mic_btn = mic_btn
+
         send_btn = QPushButton(t("chat.send"))
         send_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         send_btn.clicked.connect(self._on_chat)
@@ -1785,10 +1913,14 @@ class KesselWindow(QMainWindow):
 
     def _create_bubble_widget(self, role: str, content: str) -> QFrame:
         """Build a real chat bubble widget with selectable text and source chips."""
-        c = _DARK if self._dark_mode else _LIGHT
+        dark = self._dark_mode
+        c = _DARK if dark else _LIGHT
         bubble = QFrame()
         bubble.setObjectName("chatBubbleUser" if role == "user" else "chatBubbleAssistant")
         bubble.setMaximumWidth(700)
+        # Light mode: tone separation only; dark mode: subtle hairline.
+        user_border = f"1px solid {_rgba(c['primary'], 0.15)}" if dark else "none"
+        assistant_border = f"1px solid {c['border']}" if dark else "none"
 
         layout = QVBoxLayout(bubble)
         layout.setContentsMargins(12, 12, 12, 12)
@@ -1810,8 +1942,8 @@ class KesselWindow(QMainWindow):
                     chip = QLabel(s)
                     chip.setStyleSheet(
                         f"QLabel {{ background-color: {_rgba(c['primary'], 0.06)}; "
-                        f"color: {c['primary']}; padding: 2px 8px; "
-                        f"border-radius: 4px; font-size: 11px; }}"
+                        f"color: {c['primaryHover']}; padding: 2px 8px; "
+                        f"border-radius: 6px; font-size: 12px; }}"
                     )
                     chip_layout.addWidget(chip)
                 chip_layout.addStretch()
@@ -1820,14 +1952,14 @@ class KesselWindow(QMainWindow):
         if role == "user":
             bubble.setStyleSheet(
                 f"QFrame#chatBubbleUser {{ background-color: {_rgba(c['primary'], 0.07)}; "
-                f"border: 1px solid {_rgba(c['primary'], 0.15)}; "
+                f"border: {user_border}; "
                 f"border-radius: 14px 14px 4px 14px; }}"
                 f"QLabel#chatBubbleText {{ color: {c['text']}; }}"
             )
         else:
             bubble.setStyleSheet(
                 f"QFrame#chatBubbleAssistant {{ background-color: {c['surface']}; "
-                f"border: 1px solid {c['border']}; "
+                f"border: {assistant_border}; "
                 f"border-radius: 14px 14px 14px 4px; }}"
                 f"QLabel#chatBubbleText {{ color: {c['text']}; }}"
             )
@@ -1915,23 +2047,32 @@ class KesselWindow(QMainWindow):
         dialog.setWindowTitle(t("health.title"))
         dialog.setMinimumWidth(420)
         layout = QVBoxLayout(dialog)
-        layout.setSpacing(16)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setSpacing(20)
+
+        card = QFrame()
+        card.setObjectName("card")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(20, 20, 20, 20)
+        card_layout.setSpacing(12)
 
         title = QLabel(t("health.title"))
-        title.setStyleSheet("font-size: 17px; font-weight: 700;")
-        layout.addWidget(title)
+        title.setObjectName("emptyTitle")
+        card_layout.addWidget(title)
 
         if error:
             msg = QLabel(t("health.connection_error", error=error))
         else:
             msg = QLabel(t("health.missing_models", models=", ".join(missing)))
         msg.setWordWrap(True)
-        layout.addWidget(msg)
+        card_layout.addWidget(msg)
 
         hint = QLabel(t("health.hint"))
+        hint.setObjectName("hintLabel")
         hint.setWordWrap(True)
-        hint.setStyleSheet("font-size: 12px;")
-        layout.addWidget(hint)
+        card_layout.addWidget(hint)
+
+        layout.addWidget(card)
 
         buttons = QHBoxLayout()
         buttons.addStretch()
@@ -2016,16 +2157,21 @@ class KesselWindow(QMainWindow):
         elif task == "chat":
             self._send_btn.setEnabled(not loading)
             self._send_btn.setText(t("chat.thinking") if loading else t("chat.send"))
-        elif task == "refine_buckets" or task == "map":
+        elif task == "refine_buckets":
             self._refine_btn.setEnabled(not loading)
             self._refine_btn.setText(t("topics.refining") if loading else t("topics.refine"))
+        elif task == "buckets":
+            self._topics_spinner.setVisible(loading)
+            self._topics_status.setText(t("topics.loading") if loading else "")
+        elif task == "map":
+            self._map_spinner.setVisible(loading)
+            self._map_status.setText(t("map.loading") if loading else "")
             if hasattr(self, "_map_refresh_btn"):
                 self._map_refresh_btn.setEnabled(not loading)
         elif task == "library":
             self._library_refresh_btn.setEnabled(not loading)
-            self._library_refresh_btn.setText(
-                t("library.refresh") + "…" if loading else t("library.refresh")
-            )
+            self._library_spinner.setVisible(loading)
+            self._library_status.setText(t("library.loading") if loading else "")
 
     def _handle_result(self, task: str, result: Any) -> None:
         if task == "add" or task == "ingest" or task == "ingest_url":
@@ -2066,8 +2212,8 @@ class KesselWindow(QMainWindow):
                         chip = QLabel(s)
                         chip.setStyleSheet(
                             f"QLabel {{ background-color: {_rgba(c['primary'], 0.06)}; "
-                            f"color: {c['primary']}; padding: 2px 8px; "
-                            f"border-radius: 4px; font-size: 11px; }}"
+                            f"color: {c['primaryHover']}; padding: 2px 8px; "
+                            f"border-radius: 6px; font-size: 12px; }}"
                         )
                         chip_layout.addWidget(chip)
                     chip_layout.addStretch()
@@ -2103,12 +2249,14 @@ class KesselWindow(QMainWindow):
         if self._typing_indicator_row is not None:
             return
         self._chat_empty.setVisible(False)
-        c = _DARK if self._dark_mode else _LIGHT
+        dark = self._dark_mode
+        c = _DARK if dark else _LIGHT
+        bubble_border = f"1px solid {c['border']}" if dark else "none"
         bubble = QFrame()
         bubble.setMaximumWidth(700)
         bubble.setStyleSheet(
             f"QFrame {{ background-color: {c['surface']}; "
-            f"border: 1px solid {c['border']}; "
+            f"border: {bubble_border}; "
             f"border-radius: 14px 14px 14px 4px; }}"
         )
         layout = QVBoxLayout(bubble)
@@ -2216,6 +2364,7 @@ class KesselWindow(QMainWindow):
                     widget.deleteLater()
 
     def _on_refresh_topics(self) -> None:
+        self._set_loading("buckets", True)
         self._run_worker("buckets")
 
     def _on_refine_topics(self) -> None:
@@ -2231,6 +2380,45 @@ class KesselWindow(QMainWindow):
             name: count for name, count in self._topics_data.items() if text in name.lower()
         }
         self._display_topics(filtered)
+
+    def _on_mic_clicked(self) -> None:
+        try:
+            from kessel.audio import AudioRecorder
+
+            if not hasattr(self, "_audio_recorder"):
+                self._audio_recorder = AudioRecorder()
+
+            if not getattr(self._audio_recorder, "_is_recording", False):
+                self._audio_recorder.start()
+                self._mic_btn.setText("⏹️")
+                self._chat_input.setPlaceholderText("Aufnahme läuft... (Klicken zum Stoppen)")
+            else:
+                self._mic_btn.setText("⏳")
+                self._chat_input.setPlaceholderText("Verarbeite Sprache...")
+                audio_data = self._audio_recorder.stop()
+
+                self._audio_transcriber = AudioTranscriber(audio_data)
+                self._audio_transcriber.finished_transcription.connect(
+                    self._on_transcription_finished
+                )
+                self._audio_transcriber.error.connect(self._on_transcription_error)
+                self._audio_transcriber.start()
+        except Exception as exc:
+            QMessageBox.critical(self, "Mikrofon Fehler", str(exc))
+            self._mic_btn.setText("🎤")
+            self._chat_input.setPlaceholderText(t("chat.placeholder"))
+
+    def _on_transcription_finished(self, text: str) -> None:
+        self._mic_btn.setText("🎤")
+        self._chat_input.setPlaceholderText(t("chat.placeholder"))
+        if text:
+            current = self._chat_input.toPlainText()
+            self._chat_input.setText((current + " " + text).strip())
+
+    def _on_transcription_error(self, error: str) -> None:
+        self._mic_btn.setText("🎤")
+        self._chat_input.setPlaceholderText(t("chat.placeholder"))
+        QMessageBox.warning(self, "Spracherkennung Fehler", error)
 
     def _on_chat(self) -> None:
         question = self._chat_input.toPlainText().strip()
@@ -2284,7 +2472,7 @@ class KesselWindow(QMainWindow):
         top.setSpacing(8)
         top.addWidget(self._build_badge(source, secondary=True))
         if bucket != "-":
-            top.addWidget(self._build_badge(bucket))
+            top.addWidget(self._build_badge(bucket, secondary=True))
         top.addStretch()
         layout.addLayout(top)
 
@@ -2361,7 +2549,7 @@ class KesselWindow(QMainWindow):
         track_layout.addWidget(empty, 100 - percent)
 
         label = QLabel(f"{percent}%")
-        label.setStyleSheet(f"color: {c['textSubtle']}; font-size: 11px; font-weight: 600;")
+        label.setStyleSheet(f"color: {c['textSubtle']}; font-size: 12px; font-weight: 600;")
         label.setFixedWidth(36)
         label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
@@ -2378,12 +2566,13 @@ class KesselWindow(QMainWindow):
         layout.setContentsMargins(6, 3, 6, 3)
         label = QLabel(text)
         label.setStyleSheet(
-            "background-color: transparent; color: inherit; font-size: 11px; font-weight: 700;"
+            "background-color: transparent; color: inherit; font-size: 12px; font-weight: 700;"
         )
         layout.addWidget(label)
         return badge
 
     def _display_topics(self, topics: dict[str, int]) -> None:
+        self._set_loading("buckets", False)
         while self._topics_layout.count() > 1:
             item = self._topics_layout.takeAt(0)
             if item is not None:
@@ -2437,12 +2626,15 @@ class KesselWindow(QMainWindow):
 
 
 def _system_font() -> QFont:
-    """Use a clear, platform-appropriate sans-serif font at a readable size."""
+    """Use the locked StyleSeed font (Inter) with system fallbacks."""
     font = QFont()
+    # Inter is the locked typeface; fall back to native sans-serifs if unavailable.
     if sys.platform == "darwin":
-        font.setFamilies([".AppleSystemUIFont", "SF Pro", "Helvetica Neue", "Arial", "sans-serif"])
+        font.setFamilies(
+            ["Inter", ".AppleSystemUIFont", "SF Pro", "Helvetica Neue", "Arial", "sans-serif"]
+        )
     else:
-        font.setFamilies(["Segoe UI", "Helvetica Neue", "Arial", "sans-serif"])
+        font.setFamilies(["Inter", "Segoe UI", "Helvetica Neue", "Arial", "sans-serif"])
     font.setPointSize(13)
     font.setStyleHint(QFont.StyleHint.SansSerif)
     return font

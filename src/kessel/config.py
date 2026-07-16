@@ -24,6 +24,7 @@ _ENV_KEY_MAP: dict[str, str] = {
     "chunk_size": "KESSEL_CHUNK_SIZE",
     "chunk_overlap": "KESSEL_CHUNK_OVERLAP",
     "search_top_k": "KESSEL_SEARCH_TOP_K",
+    "vision_model": "KESSEL_VISION_MODEL",
 }
 
 _DEFAULTS: dict[str, Any] = {
@@ -34,6 +35,7 @@ _DEFAULTS: dict[str, Any] = {
     "chunk_size": 512,
     "chunk_overlap": 50,
     "search_top_k": 10,
+    "vision_model": "llava",
 }
 
 
@@ -56,6 +58,7 @@ class Settings(BaseSettings):
     ollama_url: str = "http://localhost:11434"
     embedding_model: str = "nomic-embed-text"
     chat_model: str = "llama3.2"
+    vision_model: str = "llava"
 
     # Chunking
     chunk_size: int = 512
@@ -106,7 +109,8 @@ def _write_default_config(path: Path) -> None:
         "[ollama]\n"
         'ollama_url = "http://localhost:11434"\n'
         'embedding_model = "nomic-embed-text"\n'
-        'chat_model = "llama3.2"\n\n'
+        'chat_model = "llama3.2"\n'
+        'vision_model = "llava"\n\n'
         "[chunking]\n"
         "chunk_size = 512\n"
         "chunk_overlap = 50\n\n"
@@ -167,7 +171,8 @@ def save_config(settings: Settings, language: str = "en") -> None:
         "[ollama]\n",
         f'ollama_url = "{_escape_toml_string(settings.ollama_url)}"\n',
         f'embedding_model = "{_escape_toml_string(settings.embedding_model)}"\n',
-        f'chat_model = "{_escape_toml_string(settings.chat_model)}"\n\n',
+        f'chat_model = "{_escape_toml_string(settings.chat_model)}"\n',
+        f'vision_model = "{_escape_toml_string(settings.vision_model)}"\n\n',
         "[chunking]\n",
         f"chunk_size = {settings.chunk_size}\n",
         f"chunk_overlap = {settings.chunk_overlap}\n\n",

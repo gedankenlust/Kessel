@@ -122,11 +122,26 @@ class CsvExtractor:
         return "\n".join(rows)
 
 
+class ImageExtractor:
+    """Extraktor für Bilder über OCR (Vision-Modell)."""
+
+    EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
+
+    def can_handle(self, path: Path) -> bool:
+        return path.suffix.lower() in self.EXTENSIONS
+
+    def extract(self, path: Path) -> str:
+        from kessel.vision import extract_text_from_image
+
+        return extract_text_from_image(path)
+
+
 # Reihenfolge ist wichtig: spezifische zuerst.
 EXTRACTORS: list[TextExtractor] = [
     PdfExtractor(),
     DocxExtractor(),
     CsvExtractor(),
+    ImageExtractor(),
     PlainTextExtractor(),
 ]
 
