@@ -1393,7 +1393,7 @@ class KesselWindow(QMainWindow):
             return QIcon()
         
         c = _DARK if self._dark_mode else _LIGHT
-        unselected_color = c["muted"]
+        unselected_color = c["textMuted"]
         selected_color = "#ffffff"
 
         svg_content = path.read_text(encoding="utf-8")
