@@ -1,7 +1,7 @@
 [project]
 name = "kessel"
 version = "1.0.0"
-description = "A local knowledge pot with RAG. Throw in text, files, or web pages — Kessel remembers everything and lets you chat with it."
+description = "A local knowledge pot with RAG. Throw in text, files, or web pages, and Kessel remembers everything and lets you chat with it."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

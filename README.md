@@ -3,7 +3,7 @@
   <h1>Kessel</h1>
 
   <p>
-    <b>A local knowledge pot with RAG. Throw in text, files, folders or web pages — Kessel remembers everything, automatically sorts it into topic buckets and lets you search semantically or chat with it later.</b><br>
+    <b>A local knowledge pot with RAG. Throw in text, files, folders or web pages, and Kessel remembers everything, automatically sorts it into topic buckets and lets you search semantically or chat with it later.</b><br>
     <i>Everything runs completely locally on your machine via Ollama.</i>
   </p>
 
@@ -27,20 +27,20 @@
 
 ## Features
 
-- **Desktop app** — Modern PySide6 UI with sections for Add, Search, Topics, Library, Chat and Settings.
-- **CLI** — All features are also available from the terminal.
-- **Semantic search** — Find content by meaning, not just keywords.
-- **Auto-buckets** — Kessel sorts your content into thematic buckets automatically.
-- **RAG chat** — Ask questions about your stored knowledge; answers include source citations.
-- **Chat history** — Conversations are persisted and available after restart.
-- **Dark mode** — Switch between light and dark themes.
-- **Multilingual** — UI in English or German.
-- **Many formats** — TXT, Markdown, code files, PDF, DOCX, CSV, URLs.
-- **Settings** — Language, models, chunk size and Ollama URL adjustable directly in the app.
-- **Clear data** — Reset all stored entries and chat history from Settings.
-- **Web import** — Throw web pages directly into the pot.
-- **Drag & drop** — Drag files and folders into the desktop app.
-- **Local & private** — Runs via [Ollama](https://ollama.com) on your machine. Your data never leaves your device.
+- **Desktop app** : Modern PySide6 UI with sections for Add, Search, Topics, Library, Chat and Settings.
+- **CLI** : All features are also available from the terminal.
+- **Semantic search** : Find content by meaning, not just keywords.
+- **Auto-buckets** : Kessel sorts your content into thematic buckets automatically.
+- **RAG chat** : Ask questions about your stored knowledge; answers include source citations.
+- **Chat history** : Conversations are persisted and available after restart.
+- **Dark mode** : Switch between light and dark themes.
+- **Multilingual** : UI in English or German.
+- **Many formats** : TXT, Markdown, code files, PDF, DOCX, CSV, URLs.
+- **Settings** : Language, models, chunk size and Ollama URL adjustable directly in the app.
+- **Clear data** : Reset all stored entries and chat history from Settings.
+- **Web import** : Throw web pages directly into the pot.
+- **Drag & drop** : Drag files and folders into the desktop app.
+- **Local & private** : Runs via [Ollama](https://ollama.com) on your machine. Your data never leaves your device.
 
 ## Requirements
 
@@ -145,7 +145,7 @@ language = "en"
 
 ## Where is data stored?
 
-Kessel keeps everything on your local machine — no data is sent to the network.
+Kessel keeps everything on your local machine. No data is sent to the network.
 
 | Location | Content |
 |---|---|
@@ -216,4 +216,4 @@ src/kessel/
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
