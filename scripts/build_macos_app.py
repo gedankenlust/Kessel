@@ -41,6 +41,8 @@ def main() -> int:
         "-m",
         "PyInstaller",
         "--windowed",
+        "--icon",
+        str(ROOT / "assets" / "app_icon.icns"),
         "--noconfirm",
         "--name",
         "Kessel",

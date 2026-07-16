@@ -1,5 +1,6 @@
 # Kessel
 
+<img src="assets/app_icon.png" width="128" align="right">
 > A local knowledge pot with RAG. Throw in text, files, folders or web pages — Kessel remembers everything, automatically sorts it into topic buckets and lets you search semantically or chat with it later. Everything runs locally on your machine.
 >
 > Source code and documentation are in English; the app UI can be switched between English and German.
