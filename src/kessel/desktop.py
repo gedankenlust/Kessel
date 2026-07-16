@@ -25,7 +25,7 @@ from PySide6.QtCore import (
     QUrl,
     Signal,
 )
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QKeySequence, QShortcut
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QApplication,
@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSpinBox,
     QStackedWidget,
+    QTabWidget,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -67,7 +68,10 @@ from kessel.rag import ChatError, chat_stream
 from kessel.search import search
 from kessel.store import DocumentStore
 
-_ICON_DIR = Path(__file__).parent / "icons"
+if getattr(sys, "frozen", False):
+    _ICON_DIR = Path(sys._MEIPASS) / "kessel" / "icons"
+else:
+    _ICON_DIR = Path(__file__).parent / "icons"
 
 
 def _rgba(hex_color: str, alpha: float) -> str:
@@ -93,12 +97,12 @@ _LIGHT = {
     "bg": "#f3f4f6",
     "surface": "#ffffff",
     "surfaceHover": "#f5f5f5",
-    "primary": "#0D9488",
-    "primaryHover": "#0F766E",
-    "accent": "#0D9488",
-    "accentHover": "#0F766E",
-    "accentFill": "#0F766E",
-    "accentFillHover": "#115E59",
+    "primary": "#14B8A6",
+    "primaryHover": "#0D9488",
+    "accent": "#14B8A6",
+    "accentHover": "#0D9488",
+    "accentFill": "#14B8A6",
+    "accentFillHover": "#0D9488",
     "onAccent": "#ffffff",
     "text": "#1f2937",
     "textMuted": "#525252",
@@ -115,12 +119,12 @@ _DARK = {
     "bg": "#0a0a0a",
     "surface": "#141414",
     "surfaceHover": "#1f1f1f",
-    "primary": "#2DD4BF",
-    "primaryHover": "#5EEAD4",
-    "accent": "#2DD4BF",
-    "accentHover": "#5EEAD4",
-    "accentFill": "#0D9488",
-    "accentFillHover": "#0F766E",
+    "primary": "#14B8A6",
+    "primaryHover": "#2DD4BF",
+    "accent": "#14B8A6",
+    "accentHover": "#2DD4BF",
+    "accentFill": "#14B8A6",
+    "accentFillHover": "#2DD4BF",
     "onAccent": "#ffffff",
     "text": "#f9fafb",
     "textMuted": "#d4d4d4",
@@ -139,6 +143,9 @@ def _stylesheet(dark: bool) -> str:
     # Light mode: rely on tone separation; dark mode: hairline borders + tonal ramp.
     card_border = f"1px solid {c['border']}" if dark else "none"
     return f"""
+* {{
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}}
 QMainWindow {{ background-color: {c["bg"]}; }}
 QWidget {{ background-color: transparent; color: {c["text"]}; }}
 
@@ -175,8 +182,9 @@ KesselWindow #sidebarFrame {{
 
 KesselWindow #sidebarTitle {{
     color: {c["text"]};
-    font-size: 22px;
+    font-size: 26px;
     font-weight: 700;
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }}
 
 KesselWindow #sidebarSubtitle {{
@@ -484,6 +492,39 @@ QScrollBar::handle:horizontal:hover {{ background: {c["textSubtle"]}; }}
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0px; }}
 
 QScrollArea {{ border: none; }}
+
+/* Tabs & File Drop Zone */
+QTabWidget::pane {{
+    border: none;
+    background-color: transparent;
+}}
+QTabBar::tab {{
+    background-color: {c["surface"]};
+    color: {c["textMuted"]};
+    padding: 12px 24px;
+    margin-right: 8px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+}}
+QTabBar::tab:selected {{
+    background-color: {c["primary"]};
+    color: {c["onAccent"]};
+}}
+QTabBar::tab:hover:!selected {{
+    background-color: {c["surfaceHover"]};
+    color: {c["text"]};
+}}
+
+QFrame#fileDropZone {{
+    border: 2px dashed {c["border"]};
+    border-radius: 16px;
+    background-color: {c["surface"]};
+}}
+QFrame#fileDropZone:hover {{
+    border-color: {c["primary"]};
+    background-color: {c["surfaceHover"]};
+}}
 """
 
 
@@ -1124,21 +1165,33 @@ class KesselWindow(QMainWindow):
         layout.setContentsMargins(12, 22, 12, 22)
         layout.setSpacing(4)
 
+        title_container = QWidget()
+        title_layout = QHBoxLayout(title_container)
+        title_layout.setContentsMargins(0, 0, 0, 0)
+        title_layout.setSpacing(8)
+
+        self._logo_icon = _icon("logo_dark" if getattr(self, "_dark_mode", False) else "logo_light", 28)
         title = QLabel(t("app.title"))
         title.setObjectName("sidebarTitle")
+
+        title_layout.addWidget(self._logo_icon)
+        title_layout.addWidget(title)
+        title_layout.addStretch()
+
         subtitle = QLabel(t("app.tagline"))
         subtitle.setObjectName("sidebarSubtitle")
-        layout.addWidget(title)
+
+        layout.addWidget(title_container)
         layout.addWidget(subtitle)
         layout.addSpacing(32)
 
         nav_items = [
-            ("add", "add", t("nav.add"), t("nav.add") + " (Ctrl+1)"),
-            ("search", "search", t("nav.search"), t("nav.search") + " (Ctrl+2)"),
-            ("topics", "topics", t("nav.topics"), t("nav.topics") + " (Ctrl+3)"),
-            ("map", "topics", t("nav.map"), t("nav.map") + " (Ctrl+4)"),
-            ("library", "document", t("nav.library"), t("nav.library") + " (Ctrl+5)"),
-            ("chat", "chat", t("nav.chat"), t("nav.chat") + " (Ctrl+6)"),
+            ("add", "add", t("nav.add"), "Wissen erweitern: Füge hier neue Texte, Webseiten oder Dateien zu Kessel hinzu (Strg+1)"),
+            ("search", "search", t("nav.search"), "Wissen abrufen: Finde gezielt Informationen in all deinen Dokumenten (Strg+2)"),
+            ("topics", "topics", t("nav.topics"), "Themen-Übersicht: Deine Dokumente automatisch sortiert nach Themengebieten (Strg+3)"),
+            ("map", "map", t("nav.map"), "Wissenslandkarte: Entdecke verborgene Zusammenhänge und navigiere visuell durch deine Themen (Strg+4)"),
+            ("library", "document", t("nav.library"), "Bibliothek: Verwalte, lese und lösche all deine gespeicherten Dokumente (Strg+5)"),
+            ("chat", "chat", t("nav.chat"), "Mit Wissen chatten: Stelle Fragen an Kessel und diskutiere über deine Dokumente (Strg+6)"),
         ]
         for key, icon, label, tooltip in nav_items:
             layout.addWidget(self._build_nav_button(key, icon, label, tooltip))
@@ -1182,6 +1235,8 @@ class KesselWindow(QMainWindow):
         self._settings.setValue("dark_mode", self._dark_mode)
         self._theme_btn.setChecked(self._dark_mode)
         self._theme_icon.load(str(_ICON_DIR / ("moon.svg" if self._dark_mode else "sun.svg")))
+        if hasattr(self, "_logo_icon"):
+            self._logo_icon.load(str(_ICON_DIR / ("logo_dark.svg" if self._dark_mode else "logo_light.svg")))
         self._theme_label.setText(t("nav.dark_mode") if self._dark_mode else t("nav.light_mode"))
         app = QApplication.instance()
         if isinstance(app, QApplication):
@@ -1220,6 +1275,7 @@ class KesselWindow(QMainWindow):
         self._page_title.setObjectName("headerPageTitle")
         self._page_subtitle = QLabel(t("header.add_sub"))
         self._page_subtitle.setObjectName("headerPageSubtitle")
+        self._page_subtitle.setWordWrap(True)
 
         titles = QVBoxLayout()
         titles.setSpacing(0)
@@ -1336,73 +1392,102 @@ class KesselWindow(QMainWindow):
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(20)
 
-        stats = QHBoxLayout()
-        stats.setSpacing(14)
-        self._stat_entries, self._stat_entries_value = self._build_metric(t("metric.entries"), "—")
-        self._stat_topics, self._stat_topics_value = self._build_metric(t("metric.topics"), "—")
-        stats.addWidget(self._stat_entries)
-        stats.addWidget(self._stat_topics)
-        stats.addStretch()
-        layout.addLayout(stats)
+        tabs = QTabWidget()
+        tabs.setObjectName("addTabs")
 
-        self._add_welcome = self._build_empty_state(
-            title=t("topics.empty_title"),
-            subtitle=t("topics.empty_sub"),
-            cta_text=t("topics.add_content"),
-            cta_callback=lambda: self._add_text.setFocus(),
-        )
-        self._add_welcome.setVisible(False)
-        layout.addWidget(self._add_welcome)
-
-        self._text_card = self._wrap_card(elevated=True)
-        card_layout = QVBoxLayout(self._text_card)
-        card_layout.setContentsMargins(18, 18, 18, 18)
-        card_layout.setSpacing(12)
+        # --- Tab 1: Text ---
+        text_tab = QWidget()
+        text_layout = QVBoxLayout(text_tab)
+        text_layout.setContentsMargins(20, 20, 20, 20)
+        text_layout.setSpacing(12)
 
         self._add_text = QTextEdit()
         self._add_text.setPlaceholderText(t("add.placeholder"))
-        self._add_text.setMinimumHeight(140)
-        card_layout.addWidget(self._add_text)
+        self._add_text.setMinimumHeight(200)
+        text_layout.addWidget(self._add_text)
 
         add_btn = QPushButton(t("add.save"))
         add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         add_btn.clicked.connect(self._on_add_text)
-        card_layout.addWidget(add_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+        text_layout.addWidget(add_btn, alignment=Qt.AlignmentFlag.AlignRight)
         self._add_btn = add_btn
 
-        layout.addWidget(self._text_card)
+        tabs.addTab(text_tab, QIcon(str(_ICON_DIR / "text.svg")), "Text")
+        tabs.setTabToolTip(0, "Füge hier einfach einen beliebigen Text ein, um ihn zu deinem Wissen hinzuzufügen.")
 
-        url_card = self._wrap_card()
-        url_layout = QHBoxLayout(url_card)
-        url_layout.setContentsMargins(16, 12, 16, 12)
-        url_layout.setSpacing(12)
+        # --- Tab 2: URL ---
+        url_tab = QWidget()
+        url_layout = QVBoxLayout(url_tab)
+        url_layout.setContentsMargins(20, 40, 20, 40)
+        url_layout.setSpacing(20)
+
+        url_title = QLabel("Webseite importieren")
+        font = url_title.font()
+        font.setPointSize(16)
+        font.setBold(True)
+        url_title.setFont(font)
+        url_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        url_layout.addWidget(url_title)
+
+        url_input_layout = QHBoxLayout()
+        url_input_layout.setSpacing(10)
         self._url_input = QLineEdit()
         self._url_input.setPlaceholderText(t("url.placeholder"))
+        self._url_input.setMinimumHeight(44)
         self._url_input.returnPressed.connect(self._on_ingest_url)
-        url_layout.addWidget(self._url_input, 1)
+        url_input_layout.addWidget(self._url_input, 1)
+
         url_btn = QPushButton(t("url.import"))
+        url_btn.setMinimumHeight(44)
         url_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         url_btn.clicked.connect(self._on_ingest_url)
-        url_layout.addWidget(url_btn)
+        url_input_layout.addWidget(url_btn)
         self._url_btn = url_btn
-        layout.addWidget(url_card)
 
-        file_card = self._wrap_card()
-        file_layout = QHBoxLayout(file_card)
-        file_layout.setContentsMargins(16, 12, 16, 12)
-        file_layout.setSpacing(12)
-        file_icon = _icon("document", 20)
-        file_layout.addWidget(file_icon)
-        file_hint = QLabel(t("file.hint"))
-        file_hint.setObjectName("hintLabel")
-        file_layout.addWidget(file_hint, 1)
+        url_layout.addLayout(url_input_layout)
+        url_layout.addStretch()
+        tabs.addTab(url_tab, QIcon(str(_ICON_DIR / "url.svg")), "Webseite")
+        tabs.setTabToolTip(1, "Gib einen Link ein, und Kessel liest die Webseite für dich und speichert den Text.")
+
+        # --- Tab 3: File ---
+        file_tab = QWidget()
+        file_layout = QVBoxLayout(file_tab)
+        file_layout.setContentsMargins(20, 20, 20, 20)
+
+        self._file_drop_zone = QFrame()
+        self._file_drop_zone.setObjectName("fileDropZone")
+        drop_layout = QVBoxLayout(self._file_drop_zone)
+        drop_layout.setContentsMargins(20, 40, 20, 40)
+        drop_layout.setSpacing(16)
+
+        file_icon = _icon("upload", 48)
+        drop_layout.addWidget(file_icon, alignment=Qt.AlignmentFlag.AlignCenter)
+
+        file_hint = QLabel("Datei hier ablegen")
+        font = file_hint.font()
+        font.setPointSize(16)
+        font.setBold(True)
+        file_hint.setFont(font)
+        file_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        drop_layout.addWidget(file_hint)
+
+        file_subhint = QLabel(t("file.hint"))
+        file_subhint.setObjectName("hintLabel")
+        file_subhint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        drop_layout.addWidget(file_subhint)
+
         file_btn = QPushButton(t("file.choose"))
         file_btn.setObjectName("secondary")
         file_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         file_btn.clicked.connect(self._on_ingest_file)
-        file_layout.addWidget(file_btn)
+        drop_layout.addWidget(file_btn, alignment=Qt.AlignmentFlag.AlignCenter)
         self._file_btn = file_btn
-        layout.addWidget(file_card)
+
+        file_layout.addWidget(self._file_drop_zone)
+        tabs.addTab(file_tab, QIcon(str(_ICON_DIR / "file.svg")), "Datei")
+        tabs.setTabToolTip(2, "Lade PDF-, TXT- oder Markdown-Dateien hoch, um sie durchsuchbar zu machen.")
+
+        layout.addWidget(tabs)
 
         status_row = QHBoxLayout()
         status_row.setSpacing(8)
@@ -1416,7 +1501,6 @@ class KesselWindow(QMainWindow):
         layout.addLayout(status_row)
 
         layout.addStretch()
-        self._refresh_stats()
         return page
 
     def _build_metric(self, label: str, value: str) -> tuple[QFrame, QLabel]:
@@ -1831,7 +1915,8 @@ class KesselWindow(QMainWindow):
         self._chat_input.installEventFilter(self)
         input_layout.addWidget(self._chat_input, 1)
 
-        mic_btn = QPushButton("🎤")
+        mic_btn = QPushButton()
+        mic_btn.setIcon(QIcon(str(_ICON_DIR / "mic.svg")))
         mic_btn.setToolTip("Spracheingabe (Start/Stop)")
         mic_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         mic_btn.clicked.connect(self._on_mic_clicked)
@@ -1839,6 +1924,7 @@ class KesselWindow(QMainWindow):
         self._mic_btn = mic_btn
 
         send_btn = QPushButton(t("chat.send"))
+        send_btn.setIcon(QIcon(str(_ICON_DIR / "send.svg")))
         send_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         send_btn.clicked.connect(self._on_chat)
         input_layout.addWidget(send_btn)
@@ -1857,12 +1943,12 @@ class KesselWindow(QMainWindow):
             subtitle=t("chat.empty_sub"),
         )
         self._chat_empty.setVisible(False)
-        layout.addWidget(self._chat_empty)
+        history_layout.addWidget(self._chat_empty)
 
         return page
 
     def eventFilter(self, source: Any, event: Any) -> bool:
-        if source is self._chat_input and event.type() == event.Type.KeyPress:
+        if source is self._chat_input and event.type() == QEvent.Type.KeyPress:
             key = event.key()
             modifiers = event.modifiers()
             if key == Qt.Key.Key_Return and not (modifiers & Qt.KeyboardModifier.ShiftModifier):
@@ -1884,7 +1970,9 @@ class KesselWindow(QMainWindow):
         messages = get_messages()
         for msg in messages:
             self._append_chat_message(msg["role"], msg["content"])
-        self._chat_empty.setVisible(len(messages) == 0)
+        has_msgs = len(messages) > 0
+        self._chat_empty.setVisible(not has_msgs)
+        self._chat_history_scroll.setVisible(has_msgs)
 
     def _clear_chat_history(self) -> None:
         self._remove_typing_indicator()
@@ -2390,9 +2478,10 @@ class KesselWindow(QMainWindow):
 
             if not getattr(self._audio_recorder, "_is_recording", False):
                 self._audio_recorder.start()
-                self._mic_btn.setText("⏹️")
+                self._mic_btn.setIcon(QIcon(str(_ICON_DIR / "stop.svg")))
                 self._chat_input.setPlaceholderText("Aufnahme läuft... (Klicken zum Stoppen)")
             else:
+                self._mic_btn.setIcon(QIcon())
                 self._mic_btn.setText("⏳")
                 self._chat_input.setPlaceholderText("Verarbeite Sprache...")
                 audio_data = self._audio_recorder.stop()
@@ -2405,18 +2494,20 @@ class KesselWindow(QMainWindow):
                 self._audio_transcriber.start()
         except Exception as exc:
             QMessageBox.critical(self, "Mikrofon Fehler", str(exc))
-            self._mic_btn.setText("🎤")
+            self._mic_btn.setText("")
+            self._mic_btn.setIcon(QIcon(str(_ICON_DIR / "mic.svg")))
             self._chat_input.setPlaceholderText(t("chat.placeholder"))
 
     def _on_transcription_finished(self, text: str) -> None:
-        self._mic_btn.setText("🎤")
+        self._mic_btn.setText("")
+        self._mic_btn.setIcon(QIcon(str(_ICON_DIR / "mic.svg")))
         self._chat_input.setPlaceholderText(t("chat.placeholder"))
         if text:
             current = self._chat_input.toPlainText()
             self._chat_input.setText((current + " " + text).strip())
 
     def _on_transcription_error(self, error: str) -> None:
-        self._mic_btn.setText("🎤")
+        self._mic_btn.setIcon(QIcon(str(_ICON_DIR / "mic.svg")))
         self._chat_input.setPlaceholderText(t("chat.placeholder"))
         QMessageBox.warning(self, "Spracherkennung Fehler", error)
 
@@ -2427,6 +2518,7 @@ class KesselWindow(QMainWindow):
         self._append_chat_message("user", question)
         self._chat_input.clear()
         self._chat_empty.setVisible(False)
+        self._chat_history_scroll.setVisible(True)
         self._set_loading("chat", True)
         self._show_typing_indicator()
         self._run_worker("chat", question=question)
@@ -2435,6 +2527,7 @@ class KesselWindow(QMainWindow):
         clear_history()
         self._clear_chat_history()
         self._chat_empty.setVisible(True)
+        self._chat_history_scroll.setVisible(False)
         self._show_toast(t("toast.history_cleared"), kind="info")
 
     def _display_search_results(self, results: Any) -> None:

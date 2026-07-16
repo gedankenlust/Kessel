@@ -157,7 +157,7 @@ class I18n:
             "header.library": "Bibliothek",
             "header.library_sub": "Alles, was du hinzugefügt hast",
             "header.map": "Karte",
-            "header.map_sub": "Visueller Überblick über deine Themen",
+            "header.map_sub": "Auf dieser Karte siehst du all deine Dokumente und Themen als interaktive Punkte im Raum. Ähnliche Themen liegen näher beieinander. So kannst du verborgene Zusammenhänge entdecken und visuell durch dein Wissen navigieren!",
             "map.loading": "Karte wird geladen...",
             "header.chat": "Chat",
             "header.chat_sub": "Dein gespeichertes Wissen befragen",

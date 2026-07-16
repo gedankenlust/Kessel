@@ -56,6 +56,8 @@ def main() -> int:
         "com.kessel.app",
         "--collect-all",
         "chromadb",
+        "--add-data",
+        f"{ROOT / 'src' / 'kessel' / 'icons'}:kessel/icons",
     ]
     for name in hidden_imports:
         cmd.extend(["--hidden-import", name])
