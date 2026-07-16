@@ -25,7 +25,8 @@ from PySide6.QtCore import (
     QUrl,
     Signal,
 )
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QKeySequence, QShortcut, QPixmap, QPainter
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QApplication,
@@ -1275,7 +1276,7 @@ class KesselWindow(QMainWindow):
         self._page_title.setObjectName("headerPageTitle")
         self._page_subtitle = QLabel(t("header.add_sub"))
         self._page_subtitle.setObjectName("headerPageSubtitle")
-        self._page_subtitle.setWordWrap(True)
+        self._page_subtitle.setWordWrap(False)
 
         titles = QVBoxLayout()
         titles.setSpacing(0)
@@ -1374,7 +1375,7 @@ class KesselWindow(QMainWindow):
         subtitle_label = QLabel(subtitle)
         subtitle_label.setObjectName("emptySubtitle")
         subtitle_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        subtitle_label.setWordWrap(True)
+        subtitle_label.setWordWrap(False)
         layout.addWidget(subtitle_label)
 
         if cta_text and cta_callback:
@@ -1385,6 +1386,47 @@ class KesselWindow(QMainWindow):
             layout.addWidget(cta_btn, alignment=Qt.AlignmentFlag.AlignCenter)
 
         return widget
+
+    def _create_tab_icon(self, name: str) -> QIcon:
+        path = _ICON_DIR / f"{name}.svg"
+        if not path.exists():
+            return QIcon()
+        
+        c = _DARK if self._dark_mode else _LIGHT
+        unselected_color = c["muted"]
+        selected_color = "#ffffff"
+
+        svg_content = path.read_text(encoding="utf-8")
+        
+        base_svg = svg_content.replace('stroke="currentColor"', f'stroke="{unselected_color}"')
+        base_svg = base_svg.replace('stroke="#000000"', f'stroke="{unselected_color}"')
+        base_svg = base_svg.replace('stroke="#ffffff"', f'stroke="{unselected_color}"')
+        base_svg = base_svg.replace('stroke="#FFFFFF"', f'stroke="{unselected_color}"')
+        
+        renderer = QSvgRenderer(base_svg.encode("utf-8"))
+        base_pixmap = QPixmap(24, 24)
+        base_pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(base_pixmap)
+        renderer.render(painter)
+        painter.end()
+        
+        sel_svg = svg_content.replace('stroke="currentColor"', f'stroke="{selected_color}"')
+        sel_svg = sel_svg.replace('stroke="#000000"', f'stroke="{selected_color}"')
+        sel_svg = sel_svg.replace('stroke="#ffffff"', f'stroke="{selected_color}"')
+        sel_svg = sel_svg.replace('stroke="#FFFFFF"', f'stroke="{selected_color}"')
+        
+        renderer = QSvgRenderer(sel_svg.encode("utf-8"))
+        sel_pixmap = QPixmap(24, 24)
+        sel_pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(sel_pixmap)
+        renderer.render(painter)
+        painter.end()
+        
+        icon = QIcon()
+        icon.addPixmap(base_pixmap, QIcon.Mode.Normal)
+        icon.addPixmap(sel_pixmap, QIcon.Mode.Active)
+        icon.addPixmap(sel_pixmap, QIcon.Mode.Selected)
+        return icon
 
     def _build_add_page(self) -> QWidget:
         page = QWidget()
@@ -1412,7 +1454,7 @@ class KesselWindow(QMainWindow):
         text_layout.addWidget(add_btn, alignment=Qt.AlignmentFlag.AlignRight)
         self._add_btn = add_btn
 
-        tabs.addTab(text_tab, QIcon(str(_ICON_DIR / "text.svg")), t("add.tab_text"))
+        tabs.addTab(text_tab, self._create_tab_icon("text"), t("add.tab_text"))
         tabs.setTabToolTip(0, t("add.tab_text_tooltip"))
 
         # --- Tab 2: URL ---
@@ -1446,7 +1488,7 @@ class KesselWindow(QMainWindow):
 
         url_layout.addLayout(url_input_layout)
         url_layout.addStretch()
-        tabs.addTab(url_tab, QIcon(str(_ICON_DIR / "url.svg")), t("add.tab_url"))
+        tabs.addTab(url_tab, self._create_tab_icon("url"), t("add.tab_url"))
         tabs.setTabToolTip(1, t("add.tab_url_tooltip"))
 
         # --- Tab 3: File ---
@@ -1484,7 +1526,7 @@ class KesselWindow(QMainWindow):
         self._file_btn = file_btn
 
         file_layout.addWidget(self._file_drop_zone)
-        tabs.addTab(file_tab, QIcon(str(_ICON_DIR / "file.svg")), t("add.tab_file"))
+        tabs.addTab(file_tab, self._create_tab_icon("file"), t("add.tab_file"))
         tabs.setTabToolTip(2, t("add.tab_file_tooltip"))
 
         layout.addWidget(tabs)
