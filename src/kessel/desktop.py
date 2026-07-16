@@ -1412,8 +1412,8 @@ class KesselWindow(QMainWindow):
         text_layout.addWidget(add_btn, alignment=Qt.AlignmentFlag.AlignRight)
         self._add_btn = add_btn
 
-        tabs.addTab(text_tab, QIcon(str(_ICON_DIR / "text.svg")), "Text")
-        tabs.setTabToolTip(0, "Füge hier einfach einen beliebigen Text ein, um ihn zu deinem Wissen hinzuzufügen.")
+        tabs.addTab(text_tab, QIcon(str(_ICON_DIR / "text.svg")), t("add.tab_text"))
+        tabs.setTabToolTip(0, t("add.tab_text_tooltip"))
 
         # --- Tab 2: URL ---
         url_tab = QWidget()
@@ -1421,7 +1421,7 @@ class KesselWindow(QMainWindow):
         url_layout.setContentsMargins(20, 40, 20, 40)
         url_layout.setSpacing(20)
 
-        url_title = QLabel("Webseite importieren")
+        url_title = QLabel(t("add.tab_url_title"))
         font = url_title.font()
         font.setPointSize(16)
         font.setBold(True)
@@ -1446,8 +1446,8 @@ class KesselWindow(QMainWindow):
 
         url_layout.addLayout(url_input_layout)
         url_layout.addStretch()
-        tabs.addTab(url_tab, QIcon(str(_ICON_DIR / "url.svg")), "Webseite")
-        tabs.setTabToolTip(1, "Gib einen Link ein, und Kessel liest die Webseite für dich und speichert den Text.")
+        tabs.addTab(url_tab, QIcon(str(_ICON_DIR / "url.svg")), t("add.tab_url"))
+        tabs.setTabToolTip(1, t("add.tab_url_tooltip"))
 
         # --- Tab 3: File ---
         file_tab = QWidget()
@@ -1463,7 +1463,7 @@ class KesselWindow(QMainWindow):
         file_icon = _icon("upload", 48)
         drop_layout.addWidget(file_icon, alignment=Qt.AlignmentFlag.AlignCenter)
 
-        file_hint = QLabel("Datei hier ablegen")
+        file_hint = QLabel(t("add.drop_title"))
         font = file_hint.font()
         font.setPointSize(16)
         font.setBold(True)
@@ -1484,8 +1484,8 @@ class KesselWindow(QMainWindow):
         self._file_btn = file_btn
 
         file_layout.addWidget(self._file_drop_zone)
-        tabs.addTab(file_tab, QIcon(str(_ICON_DIR / "file.svg")), "Datei")
-        tabs.setTabToolTip(2, "Lade PDF-, TXT- oder Markdown-Dateien hoch, um sie durchsuchbar zu machen.")
+        tabs.addTab(file_tab, QIcon(str(_ICON_DIR / "file.svg")), t("add.tab_file"))
+        tabs.setTabToolTip(2, t("add.tab_file_tooltip"))
 
         layout.addWidget(tabs)
 
