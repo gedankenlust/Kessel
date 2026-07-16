@@ -8,7 +8,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/gedankenlust/Kessel/releases"><img src="https://img.shields.io/badge/version-1.0.0-blue.svg" alt="Version"></a>
+    <a href="https://github.com/gedankenlust/Kessel/releases"><img src="https://img.shields.io/badge/version-0.1.0%20Beta-blue.svg" alt="Version"></a>
     <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg" alt="Python Version"></a>
     <a href="https://ollama.com/"><img src="https://img.shields.io/badge/AI-Ollama-black.svg" alt="Ollama"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License"></a>
