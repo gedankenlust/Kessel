@@ -18,14 +18,16 @@ from PySide6.QtCore import (
     QEvent,
     QPoint,
     QPropertyAnimation,
+    QRectF,
     QSettings,
+    QSize,
     Qt,
     QThread,
     QTimer,
     QUrl,
     Signal,
 )
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QKeySequence, QShortcut, QPixmap, QPainter
+from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
@@ -34,7 +36,6 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QFrame,
-    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
     QLayout,
@@ -51,6 +52,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from kessel import theme
 from kessel.buckets import assign_buckets, list_buckets, refine_all_bucket_names
 from kessel.chat_history import clear_history, get_messages
 from kessel.config import get_settings, load_config, reset_settings, save_config
@@ -75,15 +77,6 @@ else:
     _ICON_DIR = Path(__file__).parent / "icons"
 
 
-def _rgba(hex_color: str, alpha: float) -> str:
-    """Convert #RRGGBB to an rgba() string Qt parses correctly."""
-    hex_color = hex_color.lstrip("#")
-    r = int(hex_color[0:2], 16)
-    g = int(hex_color[2:4], 16)
-    b = int(hex_color[4:6], 16)
-    return f"rgba({r}, {g}, {b}, {alpha})"
-
-
 def _prefers_reduced_motion() -> bool:
     """Honor accessibility requests to minimize animation."""
     return os.environ.get("KESSEL_REDUCED_MOTION", "").lower() in ("1", "true", "yes")
@@ -93,468 +86,53 @@ def _prefers_reduced_motion() -> bool:
 _SPRING = QEasingCurve.Type.OutBack
 
 
-# Design tokens — StyleSeed locked: one teal accent, Inter font, calm & focused.
-_LIGHT = {
-    "bg": "#f3f4f6",
-    "surface": "#ffffff",
-    "surfaceHover": "#f5f5f5",
-    "primary": "#14B8A6",
-    "primaryHover": "#0D9488",
-    "accent": "#14B8A6",
-    "accentHover": "#0D9488",
-    "accentFill": "#14B8A6",
-    "accentFillHover": "#0D9488",
-    "onAccent": "#ffffff",
-    "text": "#1f2937",
-    "textMuted": "#525252",
-    "textSubtle": "#737373",
-    "border": "#e5e5e5",
-    "borderFocus": "#0D9488",
-    "error": "#dc2626",
-    "errorHover": "#b91c1c",
-    "success": "#16a34a",
-    "shadow": "rgba(0, 0, 0, 0.06)",
-}
-
-_DARK = {
-    "bg": "#0a0a0a",
-    "surface": "#141414",
-    "surfaceHover": "#1f1f1f",
-    "primary": "#14B8A6",
-    "primaryHover": "#2DD4BF",
-    "accent": "#14B8A6",
-    "accentHover": "#2DD4BF",
-    "accentFill": "#14B8A6",
-    "accentFillHover": "#2DD4BF",
-    "onAccent": "#ffffff",
-    "text": "#f9fafb",
-    "textMuted": "#d4d4d4",
-    "textSubtle": "#a1a1aa",
-    "border": "#262626",
-    "borderFocus": "#2DD4BF",
-    "error": "#ef4444",
-    "errorHover": "#f87171",
-    "success": "#22c55e",
-    "shadow": "rgba(0, 0, 0, 0.35)",
-}
+# Designsystem v2: Tokens & Stylesheet kommen aus kessel.theme (design-system/tokens.json).
+_LIGHT = theme.LIGHT
+_DARK = theme.DARK
+_stylesheet = theme.stylesheet
 
 
-def _stylesheet(dark: bool) -> str:
-    c = _DARK if dark else _LIGHT
-    # Light mode: rely on tone separation; dark mode: hairline borders + tonal ramp.
-    card_border = f"1px solid {c['border']}" if dark else "none"
-    return f"""
-* {{
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-}}
-QMainWindow {{ background-color: {c["bg"]}; }}
-QWidget {{ background-color: transparent; color: {c["text"]}; }}
-
-QLineEdit:focus,
-QTextEdit:focus,
-QSpinBox:focus,
-QComboBox:focus {{
-    border: 2px solid {c["primary"]};
-}}
-
-QPushButton:focus {{
-    background-color: {c["primaryHover"]};
-    outline: 2px solid {_rgba(c["primary"], 0.5)};
-}}
-
-KesselWindow #mainContent {{ background-color: {c["bg"]}; }}
-
-KesselWindow #dropOverlay {{
-    background-color: {_rgba(c["primary"], 0.06)};
-    border: 2px dashed {c["primary"]};
-    border-radius: 16px;
-}}
-KesselWindow #dropOverlay QLabel {{
-    color: {c["primary"]};
-    font-size: 17px;
-    font-weight: 700;
-}}
-
-/* Sidebar */
-KesselWindow #sidebarFrame {{
-    background-color: {c["surface"]};
-    border-right: 1px solid {c["border"]};
-}}
-
-KesselWindow #sidebarTitle {{
-    color: {c["text"]};
-    font-size: 26px;
-    font-weight: 700;
-    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-}}
-
-KesselWindow #sidebarSubtitle {{
-    color: {c["textSubtle"]};
-    font-size: 12px;
-    font-weight: 700;
-}}
-
-QPushButton#navButton {{
-    background-color: transparent;
-    color: {c["textMuted"]};
-    border: none;
-    border-radius: 10px;
-    padding: 10px 12px;
-    font-weight: 600;
-    font-size: 13px;
-    text-align: left;
-}}
-
-QPushButton#navButton:hover {{
-    background-color: {c["surfaceHover"]};
-    color: {c["text"]};
-}}
-
-QPushButton#navButton:checked {{
-    background-color: {_rgba(c["primary"], 0.08)};
-    color: {c["primaryHover"]};
-}}
-
-QPushButton#navButton:checked:hover {{
-    background-color: {_rgba(c["primary"], 0.12)};
-}}
-
-QPushButton#navButton QLabel#navLabel {{
-    color: {c["textMuted"]};
-    background-color: transparent;
-    font-weight: 600;
-    font-size: 13px;
-}}
-
-QPushButton#navButton:hover QLabel#navLabel {{
-    color: {c["text"]};
-}}
-
-QPushButton#navButton:checked QLabel#navLabel {{
-    color: {c["primaryHover"]};
-}}
-
-QPushButton#themeChip {{
-    background-color: {c["surfaceHover"]};
-    color: {c["textMuted"]};
-    border: 1px solid {c["border"]};
-    border-radius: 10px;
-    padding: 8px 14px;
-    font-weight: 600;
-    font-size: 12px;
-}}
-
-QPushButton#themeChip:hover {{
-    background-color: {c["border"]};
-    color: {c["text"]};
-}}
-
-QPushButton#themeChip:checked {{
-    background-color: {_rgba(c["primary"], 0.06)};
-    border-color: {_rgba(c["primary"], 0.25)};
-    color: {c["primaryHover"]};
-}}
-
-QFrame#dangerCard {{
-    background-color: {c["surface"]};
-    border: 1px solid {_rgba(c["error"], 0.19)};
-    border-radius: 14px;
-}}
-
-QLabel#dangerTitle {{
-    color: {c["error"]};
-    font-size: 13px;
-    font-weight: 700;
-}}
-
-QPushButton#dangerButton {{
-    background-color: {c["error"]};
-    color: {c["onAccent"]};
-    border: none;
-    border-radius: 10px;
-    padding: 10px 20px;
-    min-height: 34px;
-    font-weight: 600;
-    font-size: 12px;
-}}
-
-QPushButton#dangerButton:hover {{
-    background-color: {c["errorHover"]};
-}}
-
-/* Header */
-KesselWindow #headerFrame {{
-    background-color: {c["bg"]};
-    border-bottom: 1px solid {c["border"]};
-}}
-
-KesselWindow #headerPageTitle {{
-    color: {c["text"]};
-    font-size: 22px;
-    font-weight: 700;
-}}
-
-KesselWindow #headerPageSubtitle {{
-    color: {c["textMuted"]};
-    font-size: 13px;
-}}
-
-/* Cards — light mode uses tone separation, dark mode uses hairline borders. */
-QFrame#card {{
-    background-color: {c["surface"]};
-    border: {card_border};
-    border-radius: 14px;
-}}
-
-QFrame#cardElevated {{
-    background-color: {c["surface"]};
-    border: {card_border};
-    border-radius: 14px;
-}}
-
-QFrame#metricCard {{
-    background-color: {c["surface"]};
-    border: {card_border};
-    border-radius: 14px;
-}}
-
-QFrame#resultCard {{
-    background-color: {c["surface"]};
-    border: {card_border};
-    border-radius: 14px;
-}}
-
-QFrame#resultCard:hover {{
-    border: {card_border};
-    border-color: {_rgba(c["primary"], 0.25)};
-    background-color: {c["surfaceHover"]};
-}}
-
-QFrame#topicCard {{
-    background-color: {c["surface"]};
-    border: {card_border};
-    border-radius: 14px;
-}}
-
-QFrame#topicCard:hover {{
-    border: {card_border};
-    border-color: {_rgba(c["primary"], 0.25)};
-    background-color: {c["surfaceHover"]};
-}}
-
-QFrame#badge {{
-    background-color: {_rgba(c["primary"], 0.06)};
-    color: {c["primaryHover"]};
-    border-radius: 6px;
-    padding: 2px 8px;
-}}
-
-QFrame#badgeSecondary {{
-    background-color: {c["surfaceHover"]};
-    color: {c["textMuted"]};
-    border-radius: 6px;
-    padding: 2px 8px;
-}}
-
-QFrame#badgeAccent {{
-    background-color: {_rgba(c["accent"], 0.06)};
-    color: {c["accentHover"]};
-    border-radius: 6px;
-    padding: 2px 8px;
-}}
-
-QFrame#toast {{
-    background-color: {c["surface"]};
-    border: {card_border};
-    border-radius: 10px;
-}}
-
-QFrame#toastSuccess {{
-    background-color: {_rgba(c["success"], 0.06)};
-    border: 1px solid {_rgba(c["success"], 0.15)};
-    border-radius: 10px;
-}}
-
-QFrame#toastError {{
-    background-color: {_rgba(c["error"], 0.06)};
-    border: 1px solid {_rgba(c["error"], 0.15)};
-    border-radius: 10px;
-}}
-
-QLabel#toastText {{ color: {c["text"]}; font-size: 13px; font-weight: 600; }}
-QLabel#toastTextSuccess {{ color: {c["success"]}; font-size: 13px; font-weight: 600; }}
-QLabel#toastTextError {{ color: {c["error"]}; font-size: 13px; font-weight: 600; }}
-
-/* Buttons */
-QPushButton {{
-    background-color: {c["accentFill"]};
-    color: {c["onAccent"]};
-    border: none;
-    border-radius: 10px;
-    padding: 10px 20px;
-    min-height: 34px;
-    font-weight: 600;
-    font-size: 14px;
-}}
-
-QPushButton:hover {{ background-color: {c["accentFillHover"]}; }}
-QPushButton:pressed {{ background-color: {c["accentFill"]}; }}
-QPushButton:disabled {{ background-color: {c["surfaceHover"]}; color: {c["textSubtle"]}; }}
-
-QPushButton#secondary {{
-    background-color: transparent;
-    color: {c["primary"]};
-    border: 1.5px solid {c["border"]};
-}}
-
-QPushButton#secondary:hover {{
-    background-color: {_rgba(c["primary"], 0.03)};
-    border-color: {c["primary"]};
-}}
-
-QPushButton#ghost {{
-    background-color: transparent;
-    color: {c["textMuted"]};
-    border: none;
-    padding: 10px 12px;
-    min-height: 34px;
-}}
-
-QPushButton#ghost:hover {{
-    background-color: {c["surfaceHover"]};
-    color: {c["text"]};
-}}
-
-QPushButton#expandToggle {{
-    background-color: transparent;
-    color: {c["primaryHover"]};
-    border: none;
-    padding: 0px;
-    min-height: 0px;
-    font-size: 12px;
-    font-weight: 600;
-    text-align: left;
-}}
-
-QPushButton#expandToggle:hover {{ color: {c["primary"]}; }}
-
-/* Inputs */
-QLineEdit, QTextEdit {{
-    background-color: {c["surface"]};
-    border: 1px solid {c["border"]};
-    border-radius: 10px;
-    padding: 10px 14px;
-    min-height: 34px;
-    color: {c["text"]};
-    font-size: 14px;
-}}
-
-QLineEdit:focus, QTextEdit:focus {{
-    border: 1.5px solid {c["borderFocus"]};
-}}
-
-QLineEdit::placeholder, QTextEdit::placeholder {{
-    color: {c["textMuted"]};
-}}
-
-QTextEdit {{ padding: 10px; }}
-
-QSpinBox {{
-    background-color: {c["surface"]};
-    border: 1px solid {c["border"]};
-    border-radius: 10px;
-    padding: 10px 14px;
-    min-height: 34px;
-    color: {c["text"]};
-}}
-
-QLabel {{ color: {c["textMuted"]}; }}
-QLabel#hintLabel {{ color: {c["textSubtle"]}; font-size: 12px; }}
-QLabel#statusLabel {{ color: {c["textMuted"]}; font-size: 13px; font-weight: 600; }}
-QLabel#emptyTitle {{ color: {c["text"]}; font-size: 17px; font-weight: 700; }}
-QLabel#emptySubtitle {{ color: {c["textMuted"]}; font-size: 13px; }}
-QLabel#metricValue {{ color: {c["text"]}; font-size: 28px; font-weight: 800; }}
-QLabel#metricLabel {{ color: {c["textSubtle"]}; font-size: 12px; font-weight: 700; }}
-QLabel#resultPreview {{ color: {c["textMuted"]}; font-size: 13px; }}
-QLabel#topicName {{ color: {c["text"]}; font-size: 17px; font-weight: 700; }}
-QLabel#topicCount {{ color: {c["textMuted"]}; font-size: 13px; }}
-QLabel#typingIndicator {{ color: {c["textSubtle"]}; font-style: italic; font-size: 14px; }}
-
-QDialog {{ background-color: {c["bg"]}; }}
-
-QScrollBar:vertical {{ background: {c["surface"]}; width: 8px; border-radius: 4px; }}
-QScrollBar::handle:vertical {{ background: {c["border"]}; border-radius: 4px; min-height: 32px; }}
-QScrollBar::handle:vertical:hover {{ background: {c["textSubtle"]}; }}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; }}
-
-QScrollBar:horizontal {{ background: {c["surface"]}; height: 8px; border-radius: 4px; }}
-QScrollBar::handle:horizontal {{ background: {c["border"]}; border-radius: 4px; min-width: 32px; }}
-QScrollBar::handle:horizontal:hover {{ background: {c["textSubtle"]}; }}
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0px; }}
-
-QScrollArea {{ border: none; }}
-
-/* Tabs & File Drop Zone */
-QTabWidget::pane {{
-    border: none;
-    background-color: transparent;
-}}
-QTabBar::tab {{
-    background-color: {c["surface"]};
-    color: {c["textMuted"]};
-    padding: 12px 24px;
-    margin-right: 8px;
-    border-radius: 12px;
-    font-size: 14px;
-    font-weight: 600;
-}}
-QTabBar::tab:selected {{
-    background-color: {c["primary"]};
-    color: {c["onAccent"]};
-}}
-QTabBar::tab:hover:!selected {{
-    background-color: {c["surfaceHover"]};
-    color: {c["text"]};
-}}
-
-QFrame#fileDropZone {{
-    border: 2px dashed {c["border"]};
-    border-radius: 16px;
-    background-color: {c["surface"]};
-}}
-QFrame#fileDropZone:hover {{
-    border-color: {c["primary"]};
-    background-color: {c["surfaceHover"]};
-}}
-"""
+def _recolor_svg(name: str, color: str) -> bytes:
+    """SVG-Icon laden und currentColor durch die Zielfarbe ersetzen."""
+    data = (_ICON_DIR / f"{name}.svg").read_bytes()
+    return data.replace(b"currentColor", color.encode("utf-8"))
 
 
-def _icon(name: str, size: int = 20) -> QSvgWidget:
-    """Load an SVG icon from the bundled icon set."""
-    svg = QSvgWidget(str(_ICON_DIR / f"{name}.svg"))
+def _icon(name: str, size: int = 20, color: str | None = None) -> QSvgWidget:
+    """Load an SVG icon from the bundled icon set, optionally recolored."""
+    data = (_ICON_DIR / f"{name}.svg").read_bytes()
+    svg = QSvgWidget()
+    svg.load(_recolor_svg(name, color) if color is not None else data)
     svg.setFixedSize(size, size)
     svg.setObjectName("navIcon")
     return svg
 
 
-# Matches `_LIGHT["shadow"]` (rgba(0, 0, 0, 0.06)) for ≤ 8 % elevation.
-_LIGHT_SHADOW: tuple[int, int, int, int] = (0, 0, 0, 15)
+def _qicon(name: str, normal: str, active: str, size: int = 20) -> QIcon:
+    """Recolored QIcon: `normal` im Off-, `active` im On-/Selected-Zustand."""
+    icon = QIcon()
+    states = (
+        (normal, QIcon.Mode.Normal, QIcon.State.Off),
+        (active, QIcon.Mode.Normal, QIcon.State.On),
+        (active, QIcon.Mode.Selected, QIcon.State.Off),
+        (active, QIcon.Mode.Active, QIcon.State.Off),
+    )
+    for color, mode, state in states:
+        renderer = QSvgRenderer(_recolor_svg(name, color))
+        pixmap = QPixmap(size * 2, size * 2)
+        pixmap.setDevicePixelRatio(2)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        renderer.render(painter, QRectF(0, 0, size, size))
+        painter.end()
+        icon.addPixmap(pixmap, mode, state)
+    return icon
 
 
-def _add_shadow(
-    widget: QWidget,
-    dark: bool,
-    blur: int = 20,
-    color: tuple[int, int, int, int] = _LIGHT_SHADOW,
-) -> None:
-    # Dark mode elevation is expressed via tonal surface ramp + hairlines, not drop shadows.
-    if dark:
-        return
-    effect = QGraphicsDropShadowEffect(widget)
-    effect.setBlurRadius(blur)
-    effect.setColor(QColor(*color))
-    effect.setOffset(0, 4)
-    widget.setGraphicsEffect(effect)
+def _cta(button: QPushButton, text: str) -> None:
+    """Primary/Secondary-Button: uppercase + gesperrt (DESIGN.md §5)."""
+    button.setText(text.upper())
+    theme.set_tracking(button, theme.TRACK_LABEL)
 
 
 class Toast(QWidget):
@@ -587,7 +165,7 @@ class Toast(QWidget):
         close_btn.clicked.connect(self.hide)
         layout.addWidget(close_btn)
 
-        _add_shadow(self, dark=dark, blur=16, color=(0, 0, 0, 20))
+        theme.add_overlay_shadow(self, dark=dark)
         self.setMaximumWidth(360)
         self.adjustSize()
 
@@ -763,7 +341,6 @@ class SettingsDialog(QDialog):
 
         card = QFrame()
         card.setObjectName("cardElevated")
-        _add_shadow(card, dark=is_dark, blur=24, color=(0, 0, 0, 20))
         form = QVBoxLayout(card)
         form.setContentsMargins(20, 20, 20, 20)
         form.setSpacing(14)
@@ -799,7 +376,8 @@ class SettingsDialog(QDialog):
         data_path.setObjectName("hintLabel")
         data_path.setWordWrap(True)
         data_row.addWidget(data_path, 1)
-        open_data_btn = QPushButton(t("settings.open_data_folder"))
+        open_data_btn = QPushButton()
+        _cta(open_data_btn, t("settings.open_data_folder"))
         open_data_btn.setObjectName("secondary")
         open_data_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         open_data_btn.clicked.connect(self._open_data_folder)
@@ -838,14 +416,16 @@ class SettingsDialog(QDialog):
         danger_layout = QVBoxLayout(danger)
         danger_layout.setContentsMargins(20, 20, 20, 20)
         danger_layout.setSpacing(12)
-        danger_title = QLabel(t("settings.danger_zone"))
+        danger_title = QLabel(t("settings.danger_zone").upper())
         danger_title.setObjectName("dangerTitle")
+        theme.set_tracking(danger_title, theme.TRACK_LABEL)
         danger_layout.addWidget(danger_title)
         danger_hint = QLabel(t("settings.clear_confirm"))
         danger_hint.setObjectName("hintLabel")
         danger_hint.setWordWrap(True)
         danger_layout.addWidget(danger_hint)
-        clear_btn = QPushButton(t("settings.clear_all"))
+        clear_btn = QPushButton()
+        _cta(clear_btn, t("settings.clear_all"))
         clear_btn.setObjectName("dangerButton")
         clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         clear_btn.clicked.connect(self._clear_all_data)
@@ -854,11 +434,13 @@ class SettingsDialog(QDialog):
 
         buttons = QHBoxLayout()
         buttons.addStretch()
-        cancel_btn = QPushButton(t("settings.cancel"))
+        cancel_btn = QPushButton()
+        _cta(cancel_btn, t("settings.cancel"))
         cancel_btn.setObjectName("secondary")
         cancel_btn.clicked.connect(self.reject)
         buttons.addWidget(cancel_btn)
-        save_btn = QPushButton(t("settings.save"))
+        save_btn = QPushButton()
+        _cta(save_btn, t("settings.save"))
         save_btn.clicked.connect(self._save)
         buttons.addWidget(save_btn)
         layout.addLayout(buttons)
@@ -1076,27 +658,27 @@ class KesselWindow(QMainWindow):
 
         for btn in self._nav_buttons:
             page_key = btn.property("page_key")
-            label = btn.findChild(QLabel, "navLabel")
-            if label is not None and page_key in {
+            if btn.objectName() == "indexButton" and page_key in {
                 "add",
                 "search",
                 "topics",
+                "map",
                 "library",
                 "chat",
             }:
-                label.setText(t(f"nav.{page_key}"))
+                btn.setText(t(f"nav.{page_key}"))
 
         self._add_text.setPlaceholderText(t("add.placeholder"))
         self._url_input.setPlaceholderText(t("url.placeholder"))
-        self._file_btn.setText(t("file.choose"))
+        self._file_btn.setText(t("file.choose").upper())
         self._search_input.setPlaceholderText(t("search.placeholder"))
-        self._search_btn.setText(t("search.button"))
+        self._search_btn.setText(t("search.button").upper())
         self._topic_filter.setPlaceholderText(t("topics.placeholder"))
-        self._refine_btn.setText(t("topics.refine"))
-        self._library_refresh_btn.setText(t("library.refresh"))
+        self._refine_btn.setText(t("topics.refine").upper())
+        self._library_refresh_btn.setText(t("library.refresh").upper())
         self._chat_input.setPlaceholderText(t("chat.placeholder"))
-        self._send_btn.setText(t("chat.send"))
-        self._theme_label.setText(t("nav.dark_mode") if self._dark_mode else t("nav.light_mode"))
+        self._send_btn.setText(t("chat.send").upper())
+        self._theme_btn.setToolTip(t("nav.toggle_theme"))
 
     def _focus_url_input(self) -> None:
         self._select_page("add")
@@ -1133,58 +715,40 @@ class KesselWindow(QMainWindow):
         toast.move(x, y)
         toast.show()
 
-    def _build_nav_button(self, key: str, icon_name: str, label: str, tooltip: str) -> QPushButton:
+    def _build_rail_page_button(self, key: str, icon_name: str, tooltip: str) -> QPushButton:
         btn = QPushButton()
-        btn.setObjectName("navButton")
+        btn.setObjectName("railButton")
         btn.setCheckable(True)
+        btn.setFixedSize(56, 40)
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.setToolTip(tooltip)
+        btn.setProperty("page_key", key)
+        # Rail ist immer Tinte → Rail-Iconfarben sind theme-unabhängig.
+        btn.setIcon(_qicon(icon_name, theme.LIGHT["railIcon"], theme.LIGHT["railText"]))
+        btn.setIconSize(QSize(20, 20))
+        btn.clicked.connect(lambda checked=False, k=key: self._select_page(k))
+        self._nav_buttons.append(btn)
+        return btn
+
+    def _build_index_button(self, key: str, label: str, tooltip: str) -> QPushButton:
+        btn = QPushButton(label)
+        btn.setObjectName("indexButton")
+        btn.setCheckable(True)
+        btn.setFixedHeight(40)  # = Rail-Zeilenhöhe → Icon und Label auf einer Höhe
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.setToolTip(tooltip)
         btn.setProperty("page_key", key)
         btn.clicked.connect(lambda checked=False, k=key: self._select_page(k))
-
-        layout = QHBoxLayout(btn)
-        layout.setContentsMargins(10, 0, 12, 0)
-        layout.setSpacing(10)
-        svg = _icon(icon_name, 18)
-        svg.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        text = QLabel(label)
-        text.setObjectName("navLabel")
-        text.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        layout.addWidget(svg)
-        layout.addWidget(text)
-        layout.addStretch()
-
         self._nav_buttons.append(btn)
         return btn
 
-    def _build_sidebar(self) -> QFrame:
-        frame = QFrame()
-        frame.setObjectName("sidebarFrame")
-        frame.setFixedWidth(210)
-
-        layout = QVBoxLayout(frame)
-        layout.setContentsMargins(12, 22, 12, 22)
-        layout.setSpacing(4)
-
-        title_container = QWidget()
-        title_layout = QHBoxLayout(title_container)
-        title_layout.setContentsMargins(0, 0, 0, 0)
-        title_layout.setSpacing(8)
-
-        self._logo_icon = _icon("logo_dark" if getattr(self, "_dark_mode", False) else "logo_light", 28)
-        title = QLabel(t("app.title"))
-        title.setObjectName("sidebarTitle")
-
-        title_layout.addWidget(self._logo_icon)
-        title_layout.addWidget(title)
-        title_layout.addStretch()
-
-        subtitle = QLabel(t("app.tagline"))
-        subtitle.setObjectName("sidebarSubtitle")
-
-        layout.addWidget(title_container)
-        layout.addWidget(subtitle)
-        layout.addSpacing(32)
+    def _build_sidebar(self) -> QWidget:
+        """Navigation: 56-px-Icon-Rail (immer Tinte) + 200-px-Index-Spalte."""
+        container = QWidget()
+        container.setObjectName("navContainer")
+        layout = QHBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
 
         nav_items = [
             ("add", "add", t("nav.add"), "Wissen erweitern: Füge hier neue Texte, Webseiten oder Dateien zu Kessel hinzu (Strg+1)"),
@@ -1194,51 +758,132 @@ class KesselWindow(QMainWindow):
             ("library", "document", t("nav.library"), "Bibliothek: Verwalte, lese und lösche all deine gespeicherten Dokumente (Strg+5)"),
             ("chat", "chat", t("nav.chat"), "Mit Wissen chatten: Stelle Fragen an Kessel und diskutiere über deine Dokumente (Strg+6)"),
         ]
-        for key, icon, label, tooltip in nav_items:
-            layout.addWidget(self._build_nav_button(key, icon, label, tooltip))
+        layout.addWidget(self._build_rail(nav_items))
+        layout.addWidget(self._build_index(nav_items))
+        return container
+
+    def _build_rail(self, nav_items: list[tuple[str, str, str, str]]) -> QFrame:
+        rail = QFrame()
+        rail.setObjectName("railFrame")
+        rail.setFixedWidth(56)
+        layout = QVBoxLayout(rail)
+        layout.setContentsMargins(0, 22, 0, 14)
+        layout.setSpacing(0)
+
+        # Kopf exakt so hoch wie der Index-Kopf (40 px) + gleiche Abstände,
+        # damit Rail-Icons und Index-Labels zeilengenau auf einer Höhe liegen.
+        rail_header = QWidget()
+        rail_header.setFixedHeight(40)
+        rail_header_layout = QHBoxLayout(rail_header)
+        rail_header_layout.setContentsMargins(0, 0, 0, 0)
+        rail_logo = QLabel("K")
+        rail_logo.setObjectName("railLogo")
+        rail_logo.setFixedSize(28, 28)
+        rail_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        rail_header_layout.addWidget(rail_logo, alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(rail_header)
+        layout.addSpacing(14)
+        rail_rule_spacer = QFrame()
+        rail_rule_spacer.setFixedHeight(1)  # unsichtbarer Platzhalter = indexRule
+        layout.addWidget(rail_rule_spacer)
+        layout.addSpacing(14)
+
+        for key, icon_name, _label, tooltip in nav_items:
+            layout.addWidget(self._build_rail_page_button(key, icon_name, tooltip))
 
         layout.addStretch()
 
         self._theme_btn = QPushButton()
-        self._theme_btn.setObjectName("themeChip")
+        self._theme_btn.setObjectName("railAction")
         self._theme_btn.setCheckable(True)
         self._theme_btn.setChecked(self._dark_mode)
+        self._theme_btn.setFixedSize(56, 40)
         self._theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._theme_btn.setToolTip(t("nav.toggle_theme"))
-        self._theme_btn.clicked.connect(self._toggle_theme)
-        theme_layout = QHBoxLayout(self._theme_btn)
-        theme_layout.setContentsMargins(8, 0, 12, 0)
-        theme_layout.setSpacing(8)
-        self._theme_icon = _icon("sun" if not self._dark_mode else "moon", 16)
-        self._theme_icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self._theme_label = QLabel(
-            t("nav.light_mode") if not self._dark_mode else t("nav.dark_mode")
+        self._theme_btn.setIcon(
+            _qicon(
+                "moon" if self._dark_mode else "sun",
+                theme.LIGHT["railIcon"],
+                theme.LIGHT["railText"],
+            )
         )
-        self._theme_label.setObjectName("navLabel")
-        self._theme_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        theme_layout.addWidget(self._theme_icon)
-        theme_layout.addWidget(self._theme_label)
-        theme_layout.addStretch()
+        self._theme_btn.setIconSize(QSize(20, 20))
+        self._theme_btn.clicked.connect(self._toggle_theme)
         layout.addWidget(self._theme_btn)
 
-        settings_btn = self._build_nav_button(
-            "settings", "settings", t("nav.settings"), t("nav.settings")
+        settings_btn = QPushButton()
+        settings_btn.setObjectName("railAction")
+        settings_btn.setFixedSize(56, 40)
+        settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        settings_btn.setToolTip(t("nav.settings"))
+        settings_btn.setIcon(
+            _qicon("settings", theme.LIGHT["railIcon"], theme.LIGHT["railText"])
         )
-        settings_btn.setCheckable(False)
-        settings_btn.clicked.disconnect()
+        settings_btn.setIconSize(QSize(20, 20))
         settings_btn.clicked.connect(self._open_settings)
         layout.addWidget(settings_btn)
+        return rail
 
+    def _build_index(self, nav_items: list[tuple[str, str, str, str]]) -> QFrame:
+        frame = QFrame()
+        frame.setObjectName("indexFrame")
+        frame.setFixedWidth(200)
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(0, 22, 0, 22)
+        layout.setSpacing(0)
+
+        header = QWidget()
+        header.setFixedHeight(40)  # = Rail-Kopf → Rail-Icons und Labels auf einer Höhe
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(18, 0, 18, 0)
+        header_layout.setSpacing(10)
+
+        # Kessel-Icon und -Titel gehören zusammen (logo_dark = helle Kunst für Dark Mode).
+        self._index_logo = _icon("logo_dark" if self._dark_mode else "logo_light", 26)
+        header_layout.addWidget(self._index_logo, alignment=Qt.AlignmentFlag.AlignTop)
+
+        title_col = QVBoxLayout()
+        title_col.setSpacing(2)
+        title = QLabel(t("app.title"))
+        title.setObjectName("indexTitle")
+        theme.set_tracking(title, theme.TRACK_SECTION)
+        subtitle = QLabel(t("app.tagline"))
+        subtitle.setObjectName("indexSubtitle")
+        title_col.addWidget(title)
+        title_col.addWidget(subtitle)
+        header_layout.addLayout(title_col)
+        header_layout.addStretch()
+        layout.addWidget(header)
+        layout.addSpacing(14)
+
+        rule = QFrame()
+        rule.setObjectName("indexRule")
+        rule.setFixedHeight(1)
+        layout.addWidget(rule)
+        layout.addSpacing(14)
+
+        for key, _icon_name, label, tooltip in nav_items:
+            layout.addWidget(self._build_index_button(key, label, tooltip))
+        layout.addStretch()
         return frame
 
     def _toggle_theme(self) -> None:
         self._dark_mode = not self._dark_mode
         self._settings.setValue("dark_mode", self._dark_mode)
         self._theme_btn.setChecked(self._dark_mode)
-        self._theme_icon.load(str(_ICON_DIR / ("moon.svg" if self._dark_mode else "sun.svg")))
-        if hasattr(self, "_logo_icon"):
-            self._logo_icon.load(str(_ICON_DIR / ("logo_dark.svg" if self._dark_mode else "logo_light.svg")))
-        self._theme_label.setText(t("nav.dark_mode") if self._dark_mode else t("nav.light_mode"))
+        self._theme_btn.setIcon(
+            _qicon(
+                "moon" if self._dark_mode else "sun",
+                theme.LIGHT["railIcon"],
+                theme.LIGHT["railText"],
+            )
+        )
+        # Mic-Icon nutzt Theme-Farben → neu einfärben (Rail-Icons sind konstant).
+        c = _DARK if self._dark_mode else _LIGHT
+        self._mic_btn.setIcon(_qicon("mic", c["textMuted"], c["text"]))
+        # Index-Logo: helle Kessel-Kunst auf Tinte, dunkle auf Papier.
+        logo_name = "logo_dark" if self._dark_mode else "logo_light"
+        self._index_logo.load((_ICON_DIR / f"{logo_name}.svg").read_bytes())
         app = QApplication.instance()
         if isinstance(app, QApplication):
             app.setStyleSheet(_stylesheet(self._dark_mode))
@@ -1267,22 +912,30 @@ class KesselWindow(QMainWindow):
     def _build_header(self) -> QFrame:
         frame = QFrame()
         frame.setObjectName("headerFrame")
-        frame.setFixedHeight(72)
+        frame.setFixedHeight(84)
         layout = QHBoxLayout(frame)
         layout.setContentsMargins(28, 0, 28, 0)
         layout.setSpacing(16)
 
         self._page_title = QLabel(t("header.add"))
         self._page_title.setObjectName("headerPageTitle")
+        theme.set_tracking(self._page_title, theme.TRACK_HEADLINE)
         self._page_subtitle = QLabel(t("header.add_sub"))
         self._page_subtitle.setObjectName("headerPageSubtitle")
         self._page_subtitle.setWordWrap(False)
+
+        # 3-px-Akzent-Bar (Burgund → Tinte) — einziger Gradient-Einsatz im Header.
+        grad_bar = QFrame()
+        grad_bar.setObjectName("gradBar")
+        grad_bar.setFixedSize(64, 3)
 
         titles = QVBoxLayout()
         titles.setSpacing(0)
         titles.addStretch()
         titles.addWidget(self._page_title)
         titles.addWidget(self._page_subtitle)
+        titles.addSpacing(8)
+        titles.addWidget(grad_bar)
         titles.addStretch()
         layout.addLayout(titles)
         layout.addStretch()
@@ -1327,7 +980,6 @@ class KesselWindow(QMainWindow):
 
     def _build_kessel_spinner(self, parent: QWidget | None = None) -> QFrame:
         """Subtle bubbling indicator that nods to the Kessel metaphor."""
-        c = _DARK if self._dark_mode else _LIGHT
         frame = QFrame(parent)
         frame.setFixedSize(64, 32)
         frame.setObjectName("kesselSpinner")
@@ -1336,7 +988,7 @@ class KesselWindow(QMainWindow):
         for i in range(3):
             bubble = QLabel(frame)
             bubble.setFixedSize(8, 8)
-            bubble.setStyleSheet(f"background-color: {c['primary']}; border-radius: 4px;")
+            bubble.setObjectName("spinnerDot")
             bubble.move(12 + i * 20, 12)
             bubbles.append(bubble)
             if reduced_motion:
@@ -1370,6 +1022,7 @@ class KesselWindow(QMainWindow):
         title_label = QLabel(title)
         title_label.setObjectName("emptyTitle")
         title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        theme.set_tracking(title_label, theme.TRACK_HEADLINE)
         layout.addWidget(title_label)
 
         subtitle_label = QLabel(subtitle)
@@ -1380,59 +1033,20 @@ class KesselWindow(QMainWindow):
 
         if cta_text and cta_callback:
             layout.addSpacing(6)
-            cta_btn = QPushButton(cta_text)
+            cta_btn = QPushButton()
+            _cta(cta_btn, cta_text)
             cta_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             cta_btn.clicked.connect(cta_callback)
             layout.addWidget(cta_btn, alignment=Qt.AlignmentFlag.AlignCenter)
 
         return widget
 
-    def _create_tab_icon(self, name: str) -> QIcon:
-        path = _ICON_DIR / f"{name}.svg"
-        if not path.exists():
-            return QIcon()
-        
-        c = _DARK if self._dark_mode else _LIGHT
-        unselected_color = c["textMuted"]
-        selected_color = "#ffffff"
-
-        svg_content = path.read_text(encoding="utf-8")
-        
-        base_svg = svg_content.replace('stroke="currentColor"', f'stroke="{unselected_color}"')
-        base_svg = base_svg.replace('stroke="#000000"', f'stroke="{unselected_color}"')
-        base_svg = base_svg.replace('stroke="#ffffff"', f'stroke="{unselected_color}"')
-        base_svg = base_svg.replace('stroke="#FFFFFF"', f'stroke="{unselected_color}"')
-        
-        renderer = QSvgRenderer(base_svg.encode("utf-8"))
-        base_pixmap = QPixmap(24, 24)
-        base_pixmap.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(base_pixmap)
-        renderer.render(painter)
-        painter.end()
-        
-        sel_svg = svg_content.replace('stroke="currentColor"', f'stroke="{selected_color}"')
-        sel_svg = sel_svg.replace('stroke="#000000"', f'stroke="{selected_color}"')
-        sel_svg = sel_svg.replace('stroke="#ffffff"', f'stroke="{selected_color}"')
-        sel_svg = sel_svg.replace('stroke="#FFFFFF"', f'stroke="{selected_color}"')
-        
-        renderer = QSvgRenderer(sel_svg.encode("utf-8"))
-        sel_pixmap = QPixmap(24, 24)
-        sel_pixmap.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(sel_pixmap)
-        renderer.render(painter)
-        painter.end()
-        
-        icon = QIcon()
-        icon.addPixmap(base_pixmap, QIcon.Mode.Normal)
-        icon.addPixmap(sel_pixmap, QIcon.Mode.Active)
-        icon.addPixmap(sel_pixmap, QIcon.Mode.Selected)
-        return icon
-
     def _build_add_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(20)
+        c = _DARK if self._dark_mode else _LIGHT
 
         tabs = QTabWidget()
         tabs.setObjectName("addTabs")
@@ -1448,13 +1062,14 @@ class KesselWindow(QMainWindow):
         self._add_text.setMinimumHeight(200)
         text_layout.addWidget(self._add_text)
 
-        add_btn = QPushButton(t("add.save"))
+        add_btn = QPushButton()
+        _cta(add_btn, t("add.save"))
         add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         add_btn.clicked.connect(self._on_add_text)
         text_layout.addWidget(add_btn, alignment=Qt.AlignmentFlag.AlignRight)
         self._add_btn = add_btn
 
-        tabs.addTab(text_tab, self._create_tab_icon("text"), t("add.tab_text"))
+        tabs.addTab(text_tab, _qicon("text", c["textMuted"], c["accent"]), t("add.tab_text"))
         tabs.setTabToolTip(0, t("add.tab_text_tooltip"))
 
         # --- Tab 2: URL ---
@@ -1465,9 +1080,10 @@ class KesselWindow(QMainWindow):
 
         url_title = QLabel(t("add.tab_url_title"))
         font = url_title.font()
-        font.setPointSize(16)
+        font.setPointSize(17)
         font.setBold(True)
         url_title.setFont(font)
+        theme.set_tracking(url_title, theme.TRACK_SECTION)
         url_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         url_layout.addWidget(url_title)
 
@@ -1479,7 +1095,8 @@ class KesselWindow(QMainWindow):
         self._url_input.returnPressed.connect(self._on_ingest_url)
         url_input_layout.addWidget(self._url_input, 1)
 
-        url_btn = QPushButton(t("url.import"))
+        url_btn = QPushButton()
+        _cta(url_btn, t("url.import"))
         url_btn.setMinimumHeight(44)
         url_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         url_btn.clicked.connect(self._on_ingest_url)
@@ -1488,7 +1105,7 @@ class KesselWindow(QMainWindow):
 
         url_layout.addLayout(url_input_layout)
         url_layout.addStretch()
-        tabs.addTab(url_tab, self._create_tab_icon("url"), t("add.tab_url"))
+        tabs.addTab(url_tab, _qicon("url", c["textMuted"], c["accent"]), t("add.tab_url"))
         tabs.setTabToolTip(1, t("add.tab_url_tooltip"))
 
         # --- Tab 3: File ---
@@ -1502,14 +1119,15 @@ class KesselWindow(QMainWindow):
         drop_layout.setContentsMargins(20, 40, 20, 40)
         drop_layout.setSpacing(16)
 
-        file_icon = _icon("upload", 48)
+        file_icon = _icon("upload", 48, c["textSubtle"])
         drop_layout.addWidget(file_icon, alignment=Qt.AlignmentFlag.AlignCenter)
 
         file_hint = QLabel(t("add.drop_title"))
         font = file_hint.font()
-        font.setPointSize(16)
+        font.setPointSize(17)
         font.setBold(True)
         file_hint.setFont(font)
+        theme.set_tracking(file_hint, theme.TRACK_SECTION)
         file_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         drop_layout.addWidget(file_hint)
 
@@ -1518,7 +1136,8 @@ class KesselWindow(QMainWindow):
         file_subhint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         drop_layout.addWidget(file_subhint)
 
-        file_btn = QPushButton(t("file.choose"))
+        file_btn = QPushButton()
+        _cta(file_btn, t("file.choose"))
         file_btn.setObjectName("secondary")
         file_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         file_btn.clicked.connect(self._on_ingest_file)
@@ -1526,7 +1145,7 @@ class KesselWindow(QMainWindow):
         self._file_btn = file_btn
 
         file_layout.addWidget(self._file_drop_zone)
-        tabs.addTab(file_tab, self._create_tab_icon("file"), t("add.tab_file"))
+        tabs.addTab(file_tab, _qicon("file", c["textMuted"], c["accent"]), t("add.tab_file"))
         tabs.setTabToolTip(2, t("add.tab_file_tooltip"))
 
         layout.addWidget(tabs)
@@ -1554,9 +1173,12 @@ class KesselWindow(QMainWindow):
 
         value_label = QLabel(value)
         value_label.setObjectName("metricValue")
+        theme.set_tracking(value_label, theme.TRACK_HEADLINE)
+        theme.set_tabular_nums(value_label)
 
-        name_label = QLabel(label)
+        name_label = QLabel(label.upper())
         name_label.setObjectName("metricLabel")
+        theme.set_tracking(name_label, theme.TRACK_LABEL)
 
         layout.addWidget(value_label)
         layout.addWidget(name_label)
@@ -1585,7 +1207,8 @@ class KesselWindow(QMainWindow):
         self._search_bucket.currentIndexChanged.connect(self._on_search)
         search_layout.addWidget(self._search_bucket)
 
-        search_btn = QPushButton(t("search.button"))
+        search_btn = QPushButton()
+        _cta(search_btn, t("search.button"))
         search_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         search_btn.clicked.connect(self._on_search)
         search_layout.addWidget(search_btn)
@@ -1632,14 +1255,16 @@ class KesselWindow(QMainWindow):
         header.addWidget(self._topic_filter, 1)
         header.addSpacing(10)
 
-        refine_btn = QPushButton(t("topics.refine"))
+        refine_btn = QPushButton()
+        _cta(refine_btn, t("topics.refine"))
         refine_btn.setObjectName("secondary")
         refine_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         refine_btn.clicked.connect(self._on_refine_topics)
         header.addWidget(refine_btn)
         self._refine_btn = refine_btn
 
-        refresh_btn = QPushButton(t("topics.refresh"))
+        refresh_btn = QPushButton()
+        _cta(refresh_btn, t("topics.refresh"))
         refresh_btn.setObjectName("secondary")
         refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         refresh_btn.clicked.connect(self._on_refresh_topics)
@@ -1688,7 +1313,8 @@ class KesselWindow(QMainWindow):
         header = QHBoxLayout(header_card)
         header.setContentsMargins(16, 12, 16, 12)
         header.setSpacing(12)
-        refresh_btn = QPushButton(t("topics.refresh"))
+        refresh_btn = QPushButton()
+        _cta(refresh_btn, t("topics.refresh"))
         refresh_btn.setObjectName("secondary")
         refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         refresh_btn.clicked.connect(self._on_refresh_map)
@@ -1760,11 +1386,10 @@ class KesselWindow(QMainWindow):
         bubble = QFrame()
         bubble.setFixedSize(size, size)
         bubble.setCursor(Qt.CursorShape.PointingHandCursor)
-        bubble_border = f"1px solid {_rgba(c['primary'], 0.3)}" if self._dark_mode else "none"
+        # Radius 0: quadratische Kacheln statt Kreisen (Designsystem v2).
         bubble.setStyleSheet(
-            f"QFrame {{ background-color: {c['surfaceHover']}; "
-            f"border: {bubble_border}; "
-            f"border-radius: {size // 2}px; }}"
+            f"QFrame {{ background-color: {c['tonal']}; "
+            f"border: 1px solid {c['hairline']}; }}"
         )
         bubble.setToolTip(t("library.chunks", count=count))
         layout = QVBoxLayout(bubble)
@@ -1788,7 +1413,8 @@ class KesselWindow(QMainWindow):
         header = QHBoxLayout(header_card)
         header.setContentsMargins(16, 12, 16, 12)
         header.setSpacing(12)
-        refresh_btn = QPushButton(t("library.refresh"))
+        refresh_btn = QPushButton()
+        _cta(refresh_btn, t("library.refresh"))
         refresh_btn.setObjectName("secondary")
         refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         refresh_btn.clicked.connect(self._on_refresh_library)
@@ -1855,14 +1481,8 @@ class KesselWindow(QMainWindow):
             self._library_layout.insertWidget(self._library_layout.count() - 1, row)
 
     def _build_library_row(self, source: str, count: int) -> QFrame:
-        c = _DARK if self._dark_mode else _LIGHT
         card = QFrame()
         card.setObjectName("card")
-        row_border = f"1px solid {c['border']}" if self._dark_mode else "none"
-        card.setStyleSheet(
-            f"QFrame#card {{ background-color: {c['surface']}; "
-            f"border: {row_border}; border-radius: 14px; }}"
-        )
         layout = QHBoxLayout(card)
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(12)
@@ -1871,24 +1491,25 @@ class KesselWindow(QMainWindow):
         text_layout.setSpacing(2)
         name_label = QLabel(source)
         name_label.setObjectName("topicName")
-        name_label.setStyleSheet(f"color: {c['text']};")
         name_label.setWordWrap(True)
         text_layout.addWidget(name_label)
         count_label = QLabel(t("library.chunks", count=count))
         count_label.setObjectName("topicCount")
-        count_label.setStyleSheet(f"color: {c['textMuted']}; font-size: 12px;")
+        theme.set_tabular_nums(count_label)
         text_layout.addWidget(count_label)
         layout.addLayout(text_layout, 1)
 
         can_reingest = Path(source).exists() or is_url(source)
-        reingest_btn = QPushButton(t("library.reingest"))
+        reingest_btn = QPushButton()
+        _cta(reingest_btn, t("library.reingest"))
         reingest_btn.setObjectName("secondary")
         reingest_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         reingest_btn.setEnabled(can_reingest)
         reingest_btn.clicked.connect(lambda checked=False, s=source: self._on_reingest_source(s))
         layout.addWidget(reingest_btn)
 
-        delete_btn = QPushButton(t("library.delete"))
+        delete_btn = QPushButton()
+        _cta(delete_btn, t("library.delete"))
         delete_btn.setObjectName("dangerButton")
         delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         delete_btn.clicked.connect(lambda checked=False, s=source: self._on_delete_source(s))
@@ -1951,6 +1572,7 @@ class KesselWindow(QMainWindow):
 
         input_layout = QHBoxLayout()
         input_layout.setSpacing(12)
+        c = _DARK if self._dark_mode else _LIGHT
         self._chat_input = QTextEdit()
         self._chat_input.setPlaceholderText(t("chat.placeholder"))
         self._chat_input.setMaximumHeight(100)
@@ -1958,15 +1580,20 @@ class KesselWindow(QMainWindow):
         input_layout.addWidget(self._chat_input, 1)
 
         mic_btn = QPushButton()
-        mic_btn.setIcon(QIcon(str(_ICON_DIR / "mic.svg")))
+        mic_btn.setObjectName("ghost")
+        mic_btn.setIcon(_qicon("mic", c["textMuted"], c["text"]))
+        mic_btn.setIconSize(QSize(20, 20))
+        mic_btn.setFixedSize(44, 40)
         mic_btn.setToolTip("Spracheingabe (Start/Stop)")
         mic_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         mic_btn.clicked.connect(self._on_mic_clicked)
         input_layout.addWidget(mic_btn)
         self._mic_btn = mic_btn
 
-        send_btn = QPushButton(t("chat.send"))
-        send_btn.setIcon(QIcon(str(_ICON_DIR / "send.svg")))
+        send_btn = QPushButton()
+        _cta(send_btn, t("chat.send"))
+        send_btn.setIcon(_qicon("send", c["onAccent"], c["onAccent"]))
+        send_btn.setIconSize(QSize(16, 16))
         send_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         send_btn.clicked.connect(self._on_chat)
         input_layout.addWidget(send_btn)
@@ -2043,14 +1670,9 @@ class KesselWindow(QMainWindow):
 
     def _create_bubble_widget(self, role: str, content: str) -> QFrame:
         """Build a real chat bubble widget with selectable text and source chips."""
-        dark = self._dark_mode
-        c = _DARK if dark else _LIGHT
         bubble = QFrame()
         bubble.setObjectName("chatBubbleUser" if role == "user" else "chatBubbleAssistant")
         bubble.setMaximumWidth(700)
-        # Light mode: tone separation only; dark mode: subtle hairline.
-        user_border = f"1px solid {_rgba(c['primary'], 0.15)}" if dark else "none"
-        assistant_border = f"1px solid {c['border']}" if dark else "none"
 
         layout = QVBoxLayout(bubble)
         layout.setContentsMargins(12, 12, 12, 12)
@@ -2070,29 +1692,10 @@ class KesselWindow(QMainWindow):
                 chip_layout.setSpacing(6)
                 for s in sources[:5]:
                     chip = QLabel(s)
-                    chip.setStyleSheet(
-                        f"QLabel {{ background-color: {_rgba(c['primary'], 0.06)}; "
-                        f"color: {c['primaryHover']}; padding: 2px 8px; "
-                        f"border-radius: 6px; font-size: 12px; }}"
-                    )
+                    chip.setObjectName("sourceChip")
                     chip_layout.addWidget(chip)
                 chip_layout.addStretch()
                 layout.addLayout(chip_layout)
-
-        if role == "user":
-            bubble.setStyleSheet(
-                f"QFrame#chatBubbleUser {{ background-color: {_rgba(c['primary'], 0.07)}; "
-                f"border: {user_border}; "
-                f"border-radius: 14px 14px 4px 14px; }}"
-                f"QLabel#chatBubbleText {{ color: {c['text']}; }}"
-            )
-        else:
-            bubble.setStyleSheet(
-                f"QFrame#chatBubbleAssistant {{ background-color: {c['surface']}; "
-                f"border: {assistant_border}; "
-                f"border-radius: 14px 14px 14px 4px; }}"
-                f"QLabel#chatBubbleText {{ color: {c['text']}; }}"
-            )
 
         return bubble
 
@@ -2206,13 +1809,15 @@ class KesselWindow(QMainWindow):
 
         buttons = QHBoxLayout()
         buttons.addStretch()
-        ok_btn = QPushButton(t("health.continue_anyway"))
+        ok_btn = QPushButton()
+        _cta(ok_btn, t("health.continue_anyway"))
         ok_btn.setObjectName("secondary")
         ok_btn.clicked.connect(dialog.accept)
         buttons.addWidget(ok_btn)
 
         if missing and not error:
-            pull_btn = QPushButton(t("health.pull_models"))
+            pull_btn = QPushButton()
+            _cta(pull_btn, t("health.pull_models"))
             pull_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             pull_btn.clicked.connect(lambda: self._pull_models(missing, dialog))
             buttons.addWidget(pull_btn)
@@ -2276,20 +1881,26 @@ class KesselWindow(QMainWindow):
     def _set_loading(self, task: str, loading: bool) -> None:
         if task == "add":
             self._add_btn.setEnabled(not loading)
-            self._add_btn.setText(t("add.save") + "…" if loading else t("add.save"))
+            self._add_btn.setText((t("add.save") + "…").upper() if loading else t("add.save").upper())
         elif task == "ingest" or task == "ingest_url":
             self._file_btn.setEnabled(not loading)
             self._url_btn.setEnabled(not loading)
             self._add_spinner.setVisible(loading)
         elif task == "search":
             self._search_btn.setEnabled(not loading)
-            self._search_btn.setText(t("search.running") if loading else t("search.button"))
+            self._search_btn.setText(
+                t("search.running").upper() if loading else t("search.button").upper()
+            )
         elif task == "chat":
             self._send_btn.setEnabled(not loading)
-            self._send_btn.setText(t("chat.thinking") if loading else t("chat.send"))
+            self._send_btn.setText(
+                t("chat.thinking").upper() if loading else t("chat.send").upper()
+            )
         elif task == "refine_buckets":
             self._refine_btn.setEnabled(not loading)
-            self._refine_btn.setText(t("topics.refining") if loading else t("topics.refine"))
+            self._refine_btn.setText(
+                t("topics.refining").upper() if loading else t("topics.refine").upper()
+            )
         elif task == "buckets":
             self._topics_spinner.setVisible(loading)
             self._topics_status.setText(t("topics.loading") if loading else "")
@@ -2335,16 +1946,11 @@ class KesselWindow(QMainWindow):
             else:
                 sources = self._extract_sources(result)
                 if sources:
-                    c = _DARK if self._dark_mode else _LIGHT
                     chip_layout = QHBoxLayout()
                     chip_layout.setSpacing(6)
                     for s in sources[:5]:
                         chip = QLabel(s)
-                        chip.setStyleSheet(
-                            f"QLabel {{ background-color: {_rgba(c['primary'], 0.06)}; "
-                            f"color: {c['primaryHover']}; padding: 2px 8px; "
-                            f"border-radius: 6px; font-size: 12px; }}"
-                        )
+                        chip.setObjectName("sourceChip")
                         chip_layout.addWidget(chip)
                     chip_layout.addStretch()
                     cast(QVBoxLayout, self._streaming_bubble.layout()).addLayout(chip_layout)
@@ -2379,20 +1985,13 @@ class KesselWindow(QMainWindow):
         if self._typing_indicator_row is not None:
             return
         self._chat_empty.setVisible(False)
-        dark = self._dark_mode
-        c = _DARK if dark else _LIGHT
-        bubble_border = f"1px solid {c['border']}" if dark else "none"
         bubble = QFrame()
+        bubble.setObjectName("chatBubbleAssistant")
         bubble.setMaximumWidth(700)
-        bubble.setStyleSheet(
-            f"QFrame {{ background-color: {c['surface']}; "
-            f"border: {bubble_border}; "
-            f"border-radius: 14px 14px 14px 4px; }}"
-        )
         layout = QVBoxLayout(bubble)
         layout.setContentsMargins(12, 12, 12, 12)
         label = QLabel(t("chat.thinking"))
-        label.setStyleSheet(f"color: {c['textSubtle']}; font-style: italic;")
+        label.setObjectName("typingIndicator")
         layout.addWidget(label)
 
         row = QHBoxLayout()
@@ -2515,16 +2114,17 @@ class KesselWindow(QMainWindow):
         try:
             from kessel.audio import AudioRecorder
 
+            c = _DARK if self._dark_mode else _LIGHT
             if not hasattr(self, "_audio_recorder"):
                 self._audio_recorder = AudioRecorder()
 
             if not getattr(self._audio_recorder, "_is_recording", False):
                 self._audio_recorder.start()
-                self._mic_btn.setIcon(QIcon(str(_ICON_DIR / "stop.svg")))
+                self._mic_btn.setIcon(_qicon("stop", c["textMuted"], c["text"]))
                 self._chat_input.setPlaceholderText("Aufnahme läuft... (Klicken zum Stoppen)")
             else:
                 self._mic_btn.setIcon(QIcon())
-                self._mic_btn.setText("⏳")
+                self._mic_btn.setText("…")
                 self._chat_input.setPlaceholderText("Verarbeite Sprache...")
                 audio_data = self._audio_recorder.stop()
 
@@ -2537,19 +2137,22 @@ class KesselWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "Mikrofon Fehler", str(exc))
             self._mic_btn.setText("")
-            self._mic_btn.setIcon(QIcon(str(_ICON_DIR / "mic.svg")))
+            c = _DARK if self._dark_mode else _LIGHT
+            self._mic_btn.setIcon(_qicon("mic", c["textMuted"], c["text"]))
             self._chat_input.setPlaceholderText(t("chat.placeholder"))
 
     def _on_transcription_finished(self, text: str) -> None:
         self._mic_btn.setText("")
-        self._mic_btn.setIcon(QIcon(str(_ICON_DIR / "mic.svg")))
+        c = _DARK if self._dark_mode else _LIGHT
+        self._mic_btn.setIcon(_qicon("mic", c["textMuted"], c["text"]))
         self._chat_input.setPlaceholderText(t("chat.placeholder"))
         if text:
             current = self._chat_input.toPlainText()
             self._chat_input.setText((current + " " + text).strip())
 
     def _on_transcription_error(self, error: str) -> None:
-        self._mic_btn.setIcon(QIcon(str(_ICON_DIR / "mic.svg")))
+        c = _DARK if self._dark_mode else _LIGHT
+        self._mic_btn.setIcon(_qicon("mic", c["textMuted"], c["text"]))
         self._chat_input.setPlaceholderText(t("chat.placeholder"))
         QMessageBox.warning(self, "Spracherkennung Fehler", error)
 
@@ -2669,22 +2272,21 @@ class KesselWindow(QMainWindow):
 
         track = QFrame()
         track.setFixedHeight(4)
-        track.setStyleSheet(
-            f"QFrame {{ background-color: {c['surfaceHover']}; border-radius: 2px; }}"
-        )
+        track.setStyleSheet(f"QFrame {{ background-color: {c['tonal']}; }}")
         track_layout = QHBoxLayout(track)
         track_layout.setContentsMargins(0, 0, 0, 0)
         track_layout.setSpacing(0)
 
         fill = QFrame()
-        fill.setStyleSheet(f"QFrame {{ background-color: {c['primary']}; border-radius: 2px; }}")
+        fill.setStyleSheet(f"QFrame {{ background-color: {c['accent']}; }}")
         empty = QFrame()
-        empty.setStyleSheet("QFrame { background-color: transparent; border-radius: 2px; }")
+        empty.setStyleSheet("QFrame { background-color: transparent; }")
         track_layout.addWidget(fill, percent)
         track_layout.addWidget(empty, 100 - percent)
 
         label = QLabel(f"{percent}%")
         label.setStyleSheet(f"color: {c['textSubtle']}; font-size: 12px; font-weight: 600;")
+        theme.set_tabular_nums(label)
         label.setFixedWidth(36)
         label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
@@ -2701,8 +2303,9 @@ class KesselWindow(QMainWindow):
         layout.setContentsMargins(6, 3, 6, 3)
         label = QLabel(text)
         label.setStyleSheet(
-            "background-color: transparent; color: inherit; font-size: 12px; font-weight: 700;"
+            "background-color: transparent; color: inherit; font-size: 10px; font-weight: 700;"
         )
+        theme.set_tracking(label, theme.TRACK_LABEL)
         layout.addWidget(label)
         return badge
 
@@ -2760,31 +2363,17 @@ class KesselWindow(QMainWindow):
         self._on_search()
 
 
-def _system_font() -> QFont:
-    """Use the locked StyleSeed font (Inter) with system fallbacks."""
-    font = QFont()
-    # Inter is the locked typeface; fall back to native sans-serifs if unavailable.
-    if sys.platform == "darwin":
-        font.setFamilies(
-            ["Inter", ".AppleSystemUIFont", "SF Pro", "Helvetica Neue", "Arial", "sans-serif"]
-        )
-    else:
-        font.setFamilies(["Inter", "Segoe UI", "Helvetica Neue", "Arial", "sans-serif"])
-    font.setPointSize(13)
-    font.setStyleHint(QFont.StyleHint.SansSerif)
-    return font
-
-
 def run_desktop() -> None:
     """Start the desktop application."""
     load_config()
 
     app = QApplication(sys.argv)
-    app.setFont(_system_font())
+    theme.register_fonts()
+    app.setFont(theme.app_font())
 
     startup_settings = QSettings("kessel", "Kessel")
     dark_mode = bool(startup_settings.value("dark_mode", False))
-    app.setStyleSheet(_stylesheet(dark=dark_mode))
+    app.setStyleSheet(theme.stylesheet(dark=dark_mode))
 
     window = KesselWindow()
     window.show()

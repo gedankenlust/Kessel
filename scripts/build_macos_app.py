@@ -58,6 +58,8 @@ def main() -> int:
         "chromadb",
         "--add-data",
         f"{ROOT / 'src' / 'kessel' / 'icons'}:kessel/icons",
+        "--add-data",
+        f"{ROOT / 'assets' / 'fonts'}:kessel/fonts",
     ]
     for name in hidden_imports:
         cmd.extend(["--hidden-import", name])

@@ -53,8 +53,8 @@ Thumbs.db
 .coverage
 htmlcov/
 
-# Design-system docs are not needed for the app to run
-design-system/
+# Design-system v2 (DESIGN.md, tokens.json, preview.html) is the binding design
+# contract referenced by AGENTS.md/CLAUDE.md and must be committed.
 
 # uv
 # uv.lock is intentionally committed for reproducible installs
