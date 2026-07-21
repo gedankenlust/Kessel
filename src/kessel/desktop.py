@@ -176,7 +176,7 @@ class Toast(QWidget):
             self.deleteLater()
             return
         self._animation = QPropertyAnimation(self, b"windowOpacity")
-        self._animation.setDuration(200)
+        self._animation.setDuration(400)
         self._animation.setStartValue(1.0)
         self._animation.setEndValue(0.0)
         self._animation.setEasingCurve(_SPRING)
@@ -658,7 +658,7 @@ class KesselWindow(QMainWindow):
 
         for btn in self._nav_buttons:
             page_key = btn.property("page_key")
-            if btn.objectName() == "indexButton" and page_key in {
+            if btn.objectName() == "navButton" and page_key in {
                 "add",
                 "search",
                 "topics",
@@ -678,7 +678,10 @@ class KesselWindow(QMainWindow):
         self._library_refresh_btn.setText(t("library.refresh").upper())
         self._chat_input.setPlaceholderText(t("chat.placeholder"))
         self._send_btn.setText(t("chat.send").upper())
+        self._theme_btn.setText(t("nav.toggle_theme"))
         self._theme_btn.setToolTip(t("nav.toggle_theme"))
+        self._settings_btn.setText(t("nav.settings"))
+        self._settings_btn.setToolTip(t("nav.settings"))
 
     def _focus_url_input(self) -> None:
         self._select_page("add")
@@ -715,40 +718,57 @@ class KesselWindow(QMainWindow):
         toast.move(x, y)
         toast.show()
 
-    def _build_rail_page_button(self, key: str, icon_name: str, tooltip: str) -> QPushButton:
-        btn = QPushButton()
-        btn.setObjectName("railButton")
-        btn.setCheckable(True)
-        btn.setFixedSize(56, 40)
-        btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.setToolTip(tooltip)
-        btn.setProperty("page_key", key)
-        # Rail ist immer Tinte → Rail-Iconfarben sind theme-unabhängig.
-        btn.setIcon(_qicon(icon_name, theme.LIGHT["railIcon"], theme.LIGHT["railText"]))
-        btn.setIconSize(QSize(20, 20))
-        btn.clicked.connect(lambda checked=False, k=key: self._select_page(k))
-        self._nav_buttons.append(btn)
-        return btn
-
-    def _build_index_button(self, key: str, label: str, tooltip: str) -> QPushButton:
+    def _build_nav_button(self, key: str, icon_name: str, label: str, tooltip: str) -> QPushButton:
         btn = QPushButton(label)
-        btn.setObjectName("indexButton")
+        btn.setObjectName("navButton")
         btn.setCheckable(True)
-        btn.setFixedHeight(40)  # = Rail-Zeilenhöhe → Icon und Label auf einer Höhe
+        btn.setFixedHeight(40)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.setToolTip(tooltip)
         btn.setProperty("page_key", key)
+        # Sidebar ist immer Tinte → Iconfarben sind theme-unabhängig.
+        btn.setIcon(_qicon(icon_name, theme.LIGHT["railIcon"], theme.LIGHT["railText"]))
+        btn.setIconSize(QSize(18, 18))
         btn.clicked.connect(lambda checked=False, k=key: self._select_page(k))
         self._nav_buttons.append(btn)
         return btn
 
     def _build_sidebar(self) -> QWidget:
-        """Navigation: 56-px-Icon-Rail (immer Tinte) + 200-px-Index-Spalte."""
-        container = QWidget()
-        container.setObjectName("navContainer")
-        layout = QHBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
+        """Navigation: eine einzige Tinte-Sidebar — Icon und Label je Zeile zusammen."""
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebarFrame")
+        sidebar.setFixedWidth(224)
+        layout = QVBoxLayout(sidebar)
+        layout.setContentsMargins(0, 22, 0, 14)
         layout.setSpacing(0)
+
+        # Kopf: Kessel-Icon und -Titel zusammen (immer helle Kunst auf Tinte).
+        # Logo-Höhe = Oberkante Titel bis Unterkante Tagline (~36 px).
+        header = QWidget()
+        header.setFixedHeight(40)
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(18, 0, 18, 0)
+        header_layout.setSpacing(10)
+        self._sidebar_logo = _icon("logo_dark", 36)
+        header_layout.addWidget(self._sidebar_logo, alignment=Qt.AlignmentFlag.AlignVCenter)
+        title_col = QVBoxLayout()
+        title_col.setSpacing(2)
+        title = QLabel(t("app.title"))
+        title.setObjectName("sidebarTitle")
+        subtitle = QLabel(t("app.tagline"))
+        subtitle.setObjectName("sidebarSubtitle")
+        title_col.addWidget(title)
+        title_col.addWidget(subtitle)
+        header_layout.addLayout(title_col)
+        header_layout.addStretch()
+        layout.addWidget(header)
+        layout.addSpacing(14)
+
+        rule = QFrame()
+        rule.setObjectName("sidebarRule")
+        rule.setFixedHeight(1)
+        layout.addWidget(rule)
+        layout.addSpacing(14)
 
         nav_items = [
             ("add", "add", t("nav.add"), "Wissen erweitern: Füge hier neue Texte, Webseiten oder Dateien zu Kessel hinzu (Strg+1)"),
@@ -758,46 +778,13 @@ class KesselWindow(QMainWindow):
             ("library", "document", t("nav.library"), "Bibliothek: Verwalte, lese und lösche all deine gespeicherten Dokumente (Strg+5)"),
             ("chat", "chat", t("nav.chat"), "Mit Wissen chatten: Stelle Fragen an Kessel und diskutiere über deine Dokumente (Strg+6)"),
         ]
-        layout.addWidget(self._build_rail(nav_items))
-        layout.addWidget(self._build_index(nav_items))
-        return container
-
-    def _build_rail(self, nav_items: list[tuple[str, str, str, str]]) -> QFrame:
-        rail = QFrame()
-        rail.setObjectName("railFrame")
-        rail.setFixedWidth(56)
-        layout = QVBoxLayout(rail)
-        layout.setContentsMargins(0, 22, 0, 14)
-        layout.setSpacing(0)
-
-        # Kopf exakt so hoch wie der Index-Kopf (40 px) + gleiche Abstände,
-        # damit Rail-Icons und Index-Labels zeilengenau auf einer Höhe liegen.
-        rail_header = QWidget()
-        rail_header.setFixedHeight(40)
-        rail_header_layout = QHBoxLayout(rail_header)
-        rail_header_layout.setContentsMargins(0, 0, 0, 0)
-        rail_logo = QLabel("K")
-        rail_logo.setObjectName("railLogo")
-        rail_logo.setFixedSize(28, 28)
-        rail_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        rail_header_layout.addWidget(rail_logo, alignment=Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(rail_header)
-        layout.addSpacing(14)
-        rail_rule_spacer = QFrame()
-        rail_rule_spacer.setFixedHeight(1)  # unsichtbarer Platzhalter = indexRule
-        layout.addWidget(rail_rule_spacer)
-        layout.addSpacing(14)
-
-        for key, icon_name, _label, tooltip in nav_items:
-            layout.addWidget(self._build_rail_page_button(key, icon_name, tooltip))
-
+        for key, icon_name, label, tooltip in nav_items:
+            layout.addWidget(self._build_nav_button(key, icon_name, label, tooltip))
         layout.addStretch()
 
-        self._theme_btn = QPushButton()
-        self._theme_btn.setObjectName("railAction")
-        self._theme_btn.setCheckable(True)
-        self._theme_btn.setChecked(self._dark_mode)
-        self._theme_btn.setFixedSize(56, 40)
+        self._theme_btn = QPushButton(t("nav.toggle_theme"))
+        self._theme_btn.setObjectName("navAction")
+        self._theme_btn.setFixedHeight(40)
         self._theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._theme_btn.setToolTip(t("nav.toggle_theme"))
         self._theme_btn.setIcon(
@@ -807,70 +794,27 @@ class KesselWindow(QMainWindow):
                 theme.LIGHT["railText"],
             )
         )
-        self._theme_btn.setIconSize(QSize(20, 20))
+        self._theme_btn.setIconSize(QSize(18, 18))
         self._theme_btn.clicked.connect(self._toggle_theme)
         layout.addWidget(self._theme_btn)
 
-        settings_btn = QPushButton()
-        settings_btn.setObjectName("railAction")
-        settings_btn.setFixedSize(56, 40)
+        settings_btn = QPushButton(t("nav.settings"))
+        settings_btn.setObjectName("navAction")
+        settings_btn.setFixedHeight(40)
         settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         settings_btn.setToolTip(t("nav.settings"))
         settings_btn.setIcon(
             _qicon("settings", theme.LIGHT["railIcon"], theme.LIGHT["railText"])
         )
-        settings_btn.setIconSize(QSize(20, 20))
+        settings_btn.setIconSize(QSize(18, 18))
         settings_btn.clicked.connect(self._open_settings)
         layout.addWidget(settings_btn)
-        return rail
-
-    def _build_index(self, nav_items: list[tuple[str, str, str, str]]) -> QFrame:
-        frame = QFrame()
-        frame.setObjectName("indexFrame")
-        frame.setFixedWidth(200)
-        layout = QVBoxLayout(frame)
-        layout.setContentsMargins(0, 22, 0, 22)
-        layout.setSpacing(0)
-
-        header = QWidget()
-        header.setFixedHeight(40)  # = Rail-Kopf → Rail-Icons und Labels auf einer Höhe
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(18, 0, 18, 0)
-        header_layout.setSpacing(10)
-
-        # Kessel-Icon und -Titel gehören zusammen (logo_dark = helle Kunst für Dark Mode).
-        self._index_logo = _icon("logo_dark" if self._dark_mode else "logo_light", 26)
-        header_layout.addWidget(self._index_logo, alignment=Qt.AlignmentFlag.AlignTop)
-
-        title_col = QVBoxLayout()
-        title_col.setSpacing(2)
-        title = QLabel(t("app.title"))
-        title.setObjectName("indexTitle")
-        theme.set_tracking(title, theme.TRACK_SECTION)
-        subtitle = QLabel(t("app.tagline"))
-        subtitle.setObjectName("indexSubtitle")
-        title_col.addWidget(title)
-        title_col.addWidget(subtitle)
-        header_layout.addLayout(title_col)
-        header_layout.addStretch()
-        layout.addWidget(header)
-        layout.addSpacing(14)
-
-        rule = QFrame()
-        rule.setObjectName("indexRule")
-        rule.setFixedHeight(1)
-        layout.addWidget(rule)
-        layout.addSpacing(14)
-
-        for key, _icon_name, label, tooltip in nav_items:
-            layout.addWidget(self._build_index_button(key, label, tooltip))
-        layout.addStretch()
-        return frame
+        self._settings_btn = settings_btn
+        return sidebar
 
     def _toggle_theme(self) -> None:
         self._dark_mode = not self._dark_mode
         self._settings.setValue("dark_mode", self._dark_mode)
-        self._theme_btn.setChecked(self._dark_mode)
         self._theme_btn.setIcon(
             _qicon(
                 "moon" if self._dark_mode else "sun",
@@ -878,12 +822,9 @@ class KesselWindow(QMainWindow):
                 theme.LIGHT["railText"],
             )
         )
-        # Mic-Icon nutzt Theme-Farben → neu einfärben (Rail-Icons sind konstant).
+        # Mic-Icon nutzt Theme-Farben → neu einfärben (Sidebar-Icons sind konstant).
         c = _DARK if self._dark_mode else _LIGHT
         self._mic_btn.setIcon(_qicon("mic", c["textMuted"], c["text"]))
-        # Index-Logo: helle Kessel-Kunst auf Tinte, dunkle auf Papier.
-        logo_name = "logo_dark" if self._dark_mode else "logo_light"
-        self._index_logo.load((_ICON_DIR / f"{logo_name}.svg").read_bytes())
         app = QApplication.instance()
         if isinstance(app, QApplication):
             app.setStyleSheet(_stylesheet(self._dark_mode))
@@ -919,23 +860,15 @@ class KesselWindow(QMainWindow):
 
         self._page_title = QLabel(t("header.add"))
         self._page_title.setObjectName("headerPageTitle")
-        theme.set_tracking(self._page_title, theme.TRACK_HEADLINE)
         self._page_subtitle = QLabel(t("header.add_sub"))
         self._page_subtitle.setObjectName("headerPageSubtitle")
         self._page_subtitle.setWordWrap(False)
-
-        # 3-px-Akzent-Bar (Burgund → Tinte) — einziger Gradient-Einsatz im Header.
-        grad_bar = QFrame()
-        grad_bar.setObjectName("gradBar")
-        grad_bar.setFixedSize(64, 3)
 
         titles = QVBoxLayout()
         titles.setSpacing(0)
         titles.addStretch()
         titles.addWidget(self._page_title)
         titles.addWidget(self._page_subtitle)
-        titles.addSpacing(8)
-        titles.addWidget(grad_bar)
         titles.addStretch()
         layout.addLayout(titles)
         layout.addStretch()
@@ -1019,10 +952,12 @@ class KesselWindow(QMainWindow):
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.setSpacing(10)
 
+        # F4-Signature: Der Kessel köchelt auch in Leerzuständen.
+        layout.addWidget(self._build_kessel_spinner(), alignment=Qt.AlignmentFlag.AlignCenter)
+
         title_label = QLabel(title)
         title_label.setObjectName("emptyTitle")
         title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        theme.set_tracking(title_label, theme.TRACK_HEADLINE)
         layout.addWidget(title_label)
 
         subtitle_label = QLabel(subtitle)
