@@ -194,7 +194,7 @@ class DocumentStore:
                     bucket=meta.get("bucket"),
                 )
             )
-        return chunks
+        return sorted(chunks, key=lambda chunk: chunk.index)
 
     def rename_bucket(self, old_name: str, new_name: str) -> None:
         """Benennt alle Chunks eines Buckets um."""

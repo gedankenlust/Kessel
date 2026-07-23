@@ -28,6 +28,7 @@ from PySide6.QtCore import (
     Signal,
 )
 from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
@@ -57,6 +58,16 @@ from kessel.buckets import assign_buckets, list_buckets, refine_all_bucket_names
 from kessel.chat_history import clear_history, get_messages
 from kessel.config import get_settings, load_config, reset_settings, save_config
 from kessel.embeddings import EmbeddingClient, EmbeddingError
+from kessel.evidence import (
+    EvidenceRef,
+    display_source_name,
+    is_general_knowledge,
+    is_inventory_response,
+    legacy_sources,
+    parse_evidence,
+    parse_no_evidence_question,
+    strip_markers,
+)
 from kessel.health import check_ollama_health
 from kessel.i18n import current_language, set_language, t
 from kessel.ingest import (
@@ -67,14 +78,19 @@ from kessel.ingest import (
     is_url,
 )
 from kessel.omnibox import OmniboxDialog
-from kessel.rag import ChatError, chat_stream
+from kessel.rag import ChatError, chat_stream, general_chat
 from kessel.search import search
 from kessel.store import DocumentStore
 
 if getattr(sys, "frozen", False):
-    _ICON_DIR = Path(sys._MEIPASS) / "kessel" / "icons"
+    _BUNDLE_ROOT = Path(cast(Any, sys)._MEIPASS)
+    _ICON_DIR = _BUNDLE_ROOT / "kessel" / "icons"
+    _APP_ICON_DIR = _BUNDLE_ROOT / "kessel" / "app_icons"
 else:
     _ICON_DIR = Path(__file__).parent / "icons"
+    _APP_ICON_DIR = Path(__file__).resolve().parents[2] / "assets" / "app_icons"
+
+_APP_ICON_PATH = _APP_ICON_DIR / "macos-default.png"
 
 
 def _prefers_reduced_motion() -> bool:
@@ -90,6 +106,25 @@ _SPRING = QEasingCurve.Type.OutBack
 _LIGHT = theme.LIGHT
 _DARK = theme.DARK
 _stylesheet = theme.stylesheet
+
+_THEME_MODES = ("system", "light", "dark")
+
+
+def _system_prefers_dark() -> bool:
+    """Return the current Qt/macOS system color-scheme preference."""
+    app = QApplication.instance()
+    if not isinstance(app, QApplication):
+        return False
+    return app.styleHints().colorScheme() == Qt.ColorScheme.Dark
+
+
+def _dark_for_theme_mode(mode: str) -> bool:
+    """Resolve a persisted theme mode to an effective dark-mode boolean."""
+    if mode == "dark":
+        return True
+    if mode == "light":
+        return False
+    return _system_prefers_dark()
 
 
 def _recolor_svg(name: str, color: str) -> bytes:
@@ -274,6 +309,10 @@ class Worker(QThread):
             for token in streamer:
                 self.progress.emit(token)
             return streamer.full_answer
+
+        if self.task == "chat_general":
+            question = self.kwargs["question"]
+            return general_chat(question)
 
         if self.task == "stats":
             return {
@@ -529,7 +568,10 @@ class KesselWindow(QMainWindow):
         self._active_workers: list[Worker] = []
         self._nav_buttons: list[QPushButton] = []
         self._pages: dict[str, QWidget] = {}
-        self._dark_mode = bool(self._settings.value("dark_mode", False))
+        saved_theme_mode = str(self._settings.value("theme_mode", "system"))
+        self._theme_mode = saved_theme_mode if saved_theme_mode in _THEME_MODES else "system"
+        self._dark_mode = _dark_for_theme_mode(self._theme_mode)
+        self._chat_busy = False
         self._topics_data: dict[str, int] = {}
         self._search_result_data: list[Any] = []
         self._typing_indicator_row: QHBoxLayout | None = None
@@ -558,6 +600,8 @@ class KesselWindow(QMainWindow):
         self._chat_history_scroll: QScrollArea
         self._chat_history_layout: QVBoxLayout
         self._chat_input: QTextEdit
+        self._chat_history_card: QFrame
+        self._chat_clear_btn: QPushButton
         self._search_count: QLabel
         self._search_empty: QWidget
         self._search_scroll: QScrollArea
@@ -602,6 +646,10 @@ class KesselWindow(QMainWindow):
         self._select_page(start_page)
         self._setup_shortcuts()
 
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            app.styleHints().colorSchemeChanged.connect(self._on_system_color_scheme_changed)
+
         # Check Ollama/model availability after the UI is visible.
         QTimer.singleShot(500, self._run_health_check)
 
@@ -622,7 +670,7 @@ class KesselWindow(QMainWindow):
 
     def closeEvent(self, event: Any) -> None:
         self._settings.setValue("geometry", self.saveGeometry())
-        self._settings.setValue("dark_mode", self._dark_mode)
+        self._settings.setValue("theme_mode", self._theme_mode)
         self._settings.setValue("last_page", self._last_page)
         super().closeEvent(event)
 
@@ -678,8 +726,7 @@ class KesselWindow(QMainWindow):
         self._library_refresh_btn.setText(t("library.refresh").upper())
         self._chat_input.setPlaceholderText(t("chat.placeholder"))
         self._send_btn.setText(t("chat.send").upper())
-        self._theme_btn.setText(t("nav.toggle_theme"))
-        self._theme_btn.setToolTip(t("nav.toggle_theme"))
+        self._update_theme_action()
         self._settings_btn.setText(t("nav.settings"))
         self._settings_btn.setToolTip(t("nav.settings"))
 
@@ -722,7 +769,7 @@ class KesselWindow(QMainWindow):
         btn = QPushButton(label)
         btn.setObjectName("navButton")
         btn.setCheckable(True)
-        btn.setFixedHeight(40)
+        btn.setFixedHeight(44)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.setToolTip(tooltip)
         btn.setProperty("page_key", key)
@@ -742,14 +789,15 @@ class KesselWindow(QMainWindow):
         layout.setContentsMargins(0, 22, 0, 14)
         layout.setSpacing(0)
 
-        # Kopf: Kessel-Icon und -Titel zusammen (immer helle Kunst auf Tinte).
+        # Kopf: eigenständige In-App-Kesselmarke und Titel zusammen.
         # Logo-Höhe = Oberkante Titel bis Unterkante Tagline (~36 px).
         header = QWidget()
         header.setFixedHeight(40)
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(18, 0, 18, 0)
         header_layout.setSpacing(10)
-        self._sidebar_logo = _icon("logo_dark", 36)
+        self._sidebar_logo = _icon("logo_app", 36, theme.LIGHT["railText"])
+        self._sidebar_logo.setAccessibleName(t("app.title"))
         header_layout.addWidget(self._sidebar_logo, alignment=Qt.AlignmentFlag.AlignVCenter)
         title_col = QVBoxLayout()
         title_col.setSpacing(2)
@@ -784,23 +832,16 @@ class KesselWindow(QMainWindow):
 
         self._theme_btn = QPushButton(t("nav.toggle_theme"))
         self._theme_btn.setObjectName("navAction")
-        self._theme_btn.setFixedHeight(40)
+        self._theme_btn.setFixedHeight(44)
         self._theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._theme_btn.setToolTip(t("nav.toggle_theme"))
-        self._theme_btn.setIcon(
-            _qicon(
-                "moon" if self._dark_mode else "sun",
-                theme.LIGHT["railIcon"],
-                theme.LIGHT["railText"],
-            )
-        )
         self._theme_btn.setIconSize(QSize(18, 18))
         self._theme_btn.clicked.connect(self._toggle_theme)
+        self._update_theme_action()
         layout.addWidget(self._theme_btn)
 
         settings_btn = QPushButton(t("nav.settings"))
         settings_btn.setObjectName("navAction")
-        settings_btn.setFixedHeight(40)
+        settings_btn.setFixedHeight(44)
         settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         settings_btn.setToolTip(t("nav.settings"))
         settings_btn.setIcon(
@@ -813,8 +854,19 @@ class KesselWindow(QMainWindow):
         return sidebar
 
     def _toggle_theme(self) -> None:
-        self._dark_mode = not self._dark_mode
-        self._settings.setValue("dark_mode", self._dark_mode)
+        current_index = _THEME_MODES.index(self._theme_mode)
+        self._theme_mode = _THEME_MODES[(current_index + 1) % len(_THEME_MODES)]
+        self._settings.setValue("theme_mode", self._theme_mode)
+        self._apply_theme(_dark_for_theme_mode(self._theme_mode))
+
+    def _update_theme_action(self) -> None:
+        """Keep the theme action label, tooltip and icon in sync."""
+        if not hasattr(self, "_theme_btn"):
+            return
+        label = t(f"nav.theme_{self._theme_mode}")
+        self._theme_btn.setText(label)
+        self._theme_btn.setToolTip(t("nav.theme_cycle", mode=label))
+        self._theme_btn.setAccessibleName(label)
         self._theme_btn.setIcon(
             _qicon(
                 "moon" if self._dark_mode else "sun",
@@ -822,6 +874,16 @@ class KesselWindow(QMainWindow):
                 theme.LIGHT["railText"],
             )
         )
+
+    def _on_system_color_scheme_changed(self, _scheme: Qt.ColorScheme) -> None:
+        """React to macOS appearance changes while the app is running."""
+        if self._theme_mode == "system":
+            self._apply_theme(_system_prefers_dark())
+
+    def _apply_theme(self, dark: bool) -> None:
+        """Apply one effective theme and refresh theme-dependent artwork."""
+        self._dark_mode = dark
+        self._update_theme_action()
         # Mic-Icon nutzt Theme-Farben → neu einfärben (Sidebar-Icons sind konstant).
         c = _DARK if self._dark_mode else _LIGHT
         self._mic_btn.setIcon(_qicon("mic", c["textMuted"], c["text"]))
@@ -1483,13 +1545,23 @@ class KesselWindow(QMainWindow):
 
     def _build_chat_page(self) -> QWidget:
         page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(28, 24, 28, 24)
-        layout.setSpacing(18)
+        page_layout = QHBoxLayout(page)
+        page_layout.setContentsMargins(28, 24, 28, 24)
+        page_layout.setSpacing(0)
+
+        chat_column = QWidget()
+        chat_column.setMaximumWidth(720)
+        layout = QVBoxLayout(chat_column)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(16)
+        page_layout.addStretch()
+        page_layout.addWidget(chat_column, 1)
+        page_layout.addStretch()
 
         history_card = self._wrap_card(elevated=True)
+        self._chat_history_card = history_card
         history_layout = QVBoxLayout(history_card)
-        history_layout.setContentsMargins(14, 14, 14, 14)
+        history_layout.setContentsMargins(16, 16, 16, 16)
 
         self._chat_history_scroll = QScrollArea()
         self._chat_history_scroll.setWidgetResizable(True)
@@ -1505,21 +1577,27 @@ class KesselWindow(QMainWindow):
         history_layout.addWidget(self._chat_history_scroll)
         layout.addWidget(history_card, 1)
 
-        input_layout = QHBoxLayout()
-        input_layout.setSpacing(12)
+        composer = QFrame()
+        composer.setObjectName("composerFrame")
+        input_layout = QHBoxLayout(composer)
+        input_layout.setContentsMargins(6, 6, 6, 6)
+        input_layout.setSpacing(8)
         c = _DARK if self._dark_mode else _LIGHT
         self._chat_input = QTextEdit()
+        self._chat_input.setObjectName("chatComposerInput")
         self._chat_input.setPlaceholderText(t("chat.placeholder"))
-        self._chat_input.setMaximumHeight(100)
+        self._chat_input.setFixedHeight(52)
         self._chat_input.installEventFilter(self)
+        self._chat_input.textChanged.connect(self._sync_chat_composer)
         input_layout.addWidget(self._chat_input, 1)
 
         mic_btn = QPushButton()
         mic_btn.setObjectName("ghost")
         mic_btn.setIcon(_qicon("mic", c["textMuted"], c["text"]))
         mic_btn.setIconSize(QSize(20, 20))
-        mic_btn.setFixedSize(44, 40)
+        mic_btn.setFixedSize(44, 44)
         mic_btn.setToolTip("Spracheingabe (Start/Stop)")
+        mic_btn.setAccessibleName("Spracheingabe (Start/Stop)")
         mic_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         mic_btn.clicked.connect(self._on_mic_clicked)
         input_layout.addWidget(mic_btn)
@@ -1529,18 +1607,20 @@ class KesselWindow(QMainWindow):
         _cta(send_btn, t("chat.send"))
         send_btn.setIcon(_qicon("send", c["onAccent"], c["onAccent"]))
         send_btn.setIconSize(QSize(16, 16))
+        send_btn.setMinimumHeight(44)
         send_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         send_btn.clicked.connect(self._on_chat)
         input_layout.addWidget(send_btn)
         self._send_btn = send_btn
 
-        layout.addLayout(input_layout)
+        layout.addWidget(composer)
 
         clear_btn = QPushButton(t("chat.clear"))
         clear_btn.setObjectName("ghost")
         clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         clear_btn.clicked.connect(self._on_clear_chat)
         layout.addWidget(clear_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+        self._chat_clear_btn = clear_btn
 
         self._chat_empty = self._build_empty_state(
             title=t("chat.empty_title"),
@@ -1549,7 +1629,27 @@ class KesselWindow(QMainWindow):
         self._chat_empty.setVisible(False)
         history_layout.addWidget(self._chat_empty)
 
+        self._sync_chat_composer()
+
         return page
+
+    def _sync_chat_composer(self) -> None:
+        """Resize the multiline composer and enable Send only for valid input."""
+        document_height = int(self._chat_input.document().size().height())
+        self._chat_input.setFixedHeight(max(52, min(96, document_height + 20)))
+        self._send_btn.setEnabled(
+            bool(self._chat_input.toPlainText().strip()) and not self._chat_busy
+        )
+
+    def _set_chat_has_messages(self, has_messages: bool) -> None:
+        """Keep history, empty state and destructive actions mutually consistent."""
+        self._chat_empty.setVisible(not has_messages)
+        self._chat_history_scroll.setVisible(has_messages)
+        self._chat_clear_btn.setVisible(has_messages)
+        self._chat_history_card.setObjectName("cardElevated" if has_messages else "chatHistoryEmpty")
+        style = self._chat_history_card.style()
+        style.unpolish(self._chat_history_card)
+        style.polish(self._chat_history_card)
 
     def eventFilter(self, source: Any, event: Any) -> bool:
         if source is self._chat_input and event.type() == QEvent.Type.KeyPress:
@@ -1557,6 +1657,19 @@ class KesselWindow(QMainWindow):
             modifiers = event.modifiers()
             if key == Qt.Key.Key_Return and not (modifiers & Qt.KeyboardModifier.ShiftModifier):
                 self._on_chat()
+                return True
+        if event.type() == QEvent.Type.KeyPress and event.key() in {
+            Qt.Key.Key_Return,
+            Qt.Key.Key_Enter,
+            Qt.Key.Key_Space,
+        }:
+            result = getattr(source, "_kessel_result", None)
+            if result is not None:
+                self._on_search_result_clicked(result)
+                return True
+            topic = getattr(source, "_kessel_topic", None)
+            if topic is not None:
+                self._on_topic_clicked(topic)
                 return True
         if event.type() == QEvent.Type.MouseButtonPress:
             result = getattr(source, "_kessel_result", None)
@@ -1575,8 +1688,7 @@ class KesselWindow(QMainWindow):
         for msg in messages:
             self._append_chat_message(msg["role"], msg["content"])
         has_msgs = len(messages) > 0
-        self._chat_empty.setVisible(not has_msgs)
-        self._chat_history_scroll.setVisible(has_msgs)
+        self._set_chat_has_messages(has_msgs)
 
     def _clear_chat_history(self) -> None:
         self._remove_typing_indicator()
@@ -1613,24 +1725,58 @@ class KesselWindow(QMainWindow):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(8)
 
-        text_label = QLabel(self._markdown_to_html(content))
+        visible_content = strip_markers(content) if role != "user" else content
+        text_label = QLabel(self._markdown_to_html(visible_content))
         text_label.setWordWrap(True)
         text_label.setTextFormat(Qt.TextFormat.RichText)
         text_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         text_label.setObjectName("chatBubbleText")
         layout.addWidget(text_label)
 
+        longest_line = max(
+            (line for line in visible_content.splitlines() if line.strip()),
+            default=visible_content,
+        )
+        readable_width = text_label.fontMetrics().horizontalAdvance(longest_line) + 32
+        bubble.setMinimumWidth(max(160, min(520, readable_width)))
+
         if role != "user":
-            sources = self._extract_sources(content)
-            if sources:
+            evidence = parse_evidence(content)
+            old_sources = legacy_sources(content) if not evidence else []
+            if evidence or old_sources:
                 chip_layout = QHBoxLayout()
                 chip_layout.setSpacing(6)
-                for s in sources[:5]:
-                    chip = QLabel(s)
-                    chip.setObjectName("sourceChip")
+                for ref in evidence[:5]:
+                    chip = self._evidence_button(ref)
                     chip_layout.addWidget(chip)
+                for source in old_sources[:5]:
+                    legacy_chip = QLabel(display_source_name(source))
+                    legacy_chip.setObjectName("sourceChip")
+                    chip_layout.addWidget(legacy_chip)
                 chip_layout.addStretch()
                 layout.addLayout(chip_layout)
+
+            if is_general_knowledge(content):
+                badge = QLabel(t("chat.general_knowledge_badge"))
+                badge.setObjectName("knowledgeBadge")
+                layout.addWidget(badge, alignment=Qt.AlignmentFlag.AlignLeft)
+
+            if is_inventory_response(content):
+                badge = QLabel(t("chat.inventory_badge"))
+                badge.setObjectName("knowledgeBadge")
+                layout.addWidget(badge, alignment=Qt.AlignmentFlag.AlignLeft)
+
+            unanswered_question = parse_no_evidence_question(content)
+            if unanswered_question:
+                general_btn = QPushButton(t("chat.use_general_knowledge"))
+                general_btn.setObjectName("secondary")
+                general_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                general_btn.clicked.connect(
+                    lambda checked=False, question=unanswered_question: (
+                        self._on_general_knowledge(question)
+                    )
+                )
+                layout.addWidget(general_btn, alignment=Qt.AlignmentFlag.AlignLeft)
 
         return bubble
 
@@ -1653,16 +1799,52 @@ class KesselWindow(QMainWindow):
         scrollbar = self._chat_history_scroll.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
 
-    def _extract_sources(self, text: str) -> list[str]:
-        matches = re.findall(r"\[?(?:Quelle|Source):\s*([^\]\n,]+)", text, flags=re.IGNORECASE)
-        sources = [m.strip() for m in matches if m.strip()]
-        seen: set[str] = set()
-        unique: list[str] = []
-        for s in sources:
-            if s not in seen:
-                seen.add(s)
-                unique.append(s)
-        return unique
+    def _evidence_button(self, ref: EvidenceRef) -> QPushButton:
+        source_name = display_source_name(ref.source)
+        button = QPushButton(
+            f"{source_name} · {t('chat.evidence_section', section=ref.index + 1)}"
+        )
+        button.setObjectName("sourceChip")
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setToolTip(t("chat.evidence"))
+        button.clicked.connect(lambda checked=False, evidence=ref: self._show_evidence(evidence))
+        return button
+
+    def _show_evidence(self, ref: EvidenceRef) -> None:
+        """Show the exact stored text chunk behind a verified citation."""
+        chunk = next(
+            (
+                item
+                for item in DocumentStore().get_source_chunks(ref.source)
+                if item.id == ref.chunk_id or item.index == ref.index
+            ),
+            None,
+        )
+        source_name = display_source_name(ref.source)
+        dialog = QDialog(self)
+        dialog.setWindowTitle(t("chat.evidence_title", source=source_name))
+        dialog.setMinimumSize(620, 420)
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setSpacing(12)
+
+        title = QLabel(source_name)
+        title.setObjectName("emptyTitle")
+        layout.addWidget(title)
+        section = QLabel(t("chat.evidence_section", section=ref.index + 1))
+        section.setObjectName("statusLabel")
+        layout.addWidget(section)
+
+        excerpt = QTextEdit()
+        excerpt.setReadOnly(True)
+        excerpt.setPlainText(chunk.content if chunk is not None else t("chat.evidence_missing"))
+        layout.addWidget(excerpt, 1)
+
+        close_btn = QPushButton(t("toast.close"))
+        close_btn.setObjectName("secondary")
+        close_btn.clicked.connect(dialog.accept)
+        layout.addWidget(close_btn, alignment=Qt.AlignmentFlag.AlignRight)
+        dialog.exec()
 
     def _markdown_to_html(self, text: str) -> str:
         # Escape raw HTML first so only Markdown syntax is converted.
@@ -1826,11 +2008,12 @@ class KesselWindow(QMainWindow):
             self._search_btn.setText(
                 t("search.running").upper() if loading else t("search.button").upper()
             )
-        elif task == "chat":
-            self._send_btn.setEnabled(not loading)
+        elif task in {"chat", "chat_general"}:
+            self._chat_busy = loading
             self._send_btn.setText(
                 t("chat.thinking").upper() if loading else t("chat.send").upper()
             )
+            self._sync_chat_composer()
         elif task == "refine_buckets":
             self._refine_btn.setEnabled(not loading)
             self._refine_btn.setText(
@@ -1874,21 +2057,42 @@ class KesselWindow(QMainWindow):
             self._topics_data = list_buckets()
             self._display_topics(self._topics_data)
             self._show_toast(t("toast.refined", count=len(result)), kind="success")
-        elif task == "chat":
+        elif task in {"chat", "chat_general"}:
             self._remove_typing_indicator()
             if self._streaming_bubble is None:
                 self._append_chat_message("assistant", result)
             else:
-                sources = self._extract_sources(result)
-                if sources:
+                if self._streaming_label is not None:
+                    self._streaming_label.setText(self._markdown_to_html(strip_markers(result)))
+                evidence = parse_evidence(result)
+                old_sources = legacy_sources(result) if not evidence else []
+                if evidence or old_sources:
                     chip_layout = QHBoxLayout()
                     chip_layout.setSpacing(6)
-                    for s in sources[:5]:
-                        chip = QLabel(s)
-                        chip.setObjectName("sourceChip")
+                    for ref in evidence[:5]:
+                        chip = self._evidence_button(ref)
                         chip_layout.addWidget(chip)
+                    for source in old_sources[:5]:
+                        legacy_chip = QLabel(display_source_name(source))
+                        legacy_chip.setObjectName("sourceChip")
+                        chip_layout.addWidget(legacy_chip)
                     chip_layout.addStretch()
                     cast(QVBoxLayout, self._streaming_bubble.layout()).addLayout(chip_layout)
+                if is_inventory_response(result):
+                    badge = QLabel(t("chat.inventory_badge"))
+                    badge.setObjectName("knowledgeBadge")
+                    cast(QVBoxLayout, self._streaming_bubble.layout()).addWidget(badge)
+                unanswered_question = parse_no_evidence_question(result)
+                if unanswered_question:
+                    general_btn = QPushButton(t("chat.use_general_knowledge"))
+                    general_btn.setObjectName("secondary")
+                    general_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                    general_btn.clicked.connect(
+                        lambda checked=False, question=unanswered_question: (
+                            self._on_general_knowledge(question)
+                        )
+                    )
+                    cast(QVBoxLayout, self._streaming_bubble.layout()).addWidget(general_btn)
                 self._streaming_bubble = None
                 self._streaming_label = None
                 self._streaming_text = ""
@@ -1909,7 +2113,7 @@ class KesselWindow(QMainWindow):
             self._refresh_stats()
 
     def _handle_error(self, task: str) -> None:
-        if task == "chat":
+        if task in {"chat", "chat_general"}:
             self._remove_typing_indicator()
             self._streaming_bubble = None
             self._streaming_label = None
@@ -2056,11 +2260,11 @@ class KesselWindow(QMainWindow):
             if not getattr(self._audio_recorder, "_is_recording", False):
                 self._audio_recorder.start()
                 self._mic_btn.setIcon(_qicon("stop", c["textMuted"], c["text"]))
-                self._chat_input.setPlaceholderText("Aufnahme läuft... (Klicken zum Stoppen)")
+                self._chat_input.setPlaceholderText(t("chat.recording"))
             else:
                 self._mic_btn.setIcon(QIcon())
                 self._mic_btn.setText("…")
-                self._chat_input.setPlaceholderText("Verarbeite Sprache...")
+                self._chat_input.setPlaceholderText(t("chat.transcribing"))
                 audio_data = self._audio_recorder.stop()
 
                 self._audio_transcriber = AudioTranscriber(audio_data)
@@ -2070,7 +2274,7 @@ class KesselWindow(QMainWindow):
                 self._audio_transcriber.error.connect(self._on_transcription_error)
                 self._audio_transcriber.start()
         except Exception as exc:
-            QMessageBox.critical(self, "Mikrofon Fehler", str(exc))
+            QMessageBox.critical(self, t("chat.microphone_error"), str(exc))
             self._mic_btn.setText("")
             c = _DARK if self._dark_mode else _LIGHT
             self._mic_btn.setIcon(_qicon("mic", c["textMuted"], c["text"]))
@@ -2089,7 +2293,7 @@ class KesselWindow(QMainWindow):
         c = _DARK if self._dark_mode else _LIGHT
         self._mic_btn.setIcon(_qicon("mic", c["textMuted"], c["text"]))
         self._chat_input.setPlaceholderText(t("chat.placeholder"))
-        QMessageBox.warning(self, "Spracherkennung Fehler", error)
+        QMessageBox.warning(self, t("chat.transcription_error"), error)
 
     def _on_chat(self) -> None:
         question = self._chat_input.toPlainText().strip()
@@ -2097,17 +2301,32 @@ class KesselWindow(QMainWindow):
             return
         self._append_chat_message("user", question)
         self._chat_input.clear()
-        self._chat_empty.setVisible(False)
-        self._chat_history_scroll.setVisible(True)
+        self._set_chat_has_messages(True)
         self._set_loading("chat", True)
         self._show_typing_indicator()
         self._run_worker("chat", question=question)
 
+    def _on_general_knowledge(self, question: str) -> None:
+        """Run the non-Kessel fallback only after an explicit button click."""
+        if self._chat_busy:
+            return
+        self._set_loading("chat_general", True)
+        self._show_typing_indicator()
+        self._run_worker("chat_general", question=question)
+
     def _on_clear_chat(self) -> None:
+        reply = QMessageBox.question(
+            self,
+            t("chat.clear"),
+            t("chat.clear_confirm"),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
         clear_history()
         self._clear_chat_history()
-        self._chat_empty.setVisible(True)
-        self._chat_history_scroll.setVisible(False)
+        self._set_chat_has_messages(False)
         self._show_toast(t("toast.history_cleared"), kind="info")
 
     def _display_search_results(self, results: Any) -> None:
@@ -2132,6 +2351,7 @@ class KesselWindow(QMainWindow):
         card = QFrame()
         card.setObjectName("resultCard")
         card.setCursor(Qt.CursorShape.PointingHandCursor)
+        card.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         layout = QVBoxLayout(card)
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(10)
@@ -2179,6 +2399,7 @@ class KesselWindow(QMainWindow):
             layout.addWidget(expand_btn)
 
         card._kessel_result = result  # type: ignore[attr-defined]
+        card.setAccessibleName(f"{source}: {content[:120]}")
         card.installEventFilter(self)
         return card
 
@@ -2269,6 +2490,15 @@ class KesselWindow(QMainWindow):
         card = QFrame()
         card.setObjectName("topicCard")
         card.setCursor(Qt.CursorShape.PointingHandCursor)
+        card.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        card.setAccessibleName(
+            f"{name}, "
+            + (
+                t("topics.entry_count", count=count)
+                if count == 1
+                else t("topics.entries_count", count=count)
+            )
+        )
         layout = QHBoxLayout(card)
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(10)
@@ -2303,14 +2533,38 @@ def run_desktop() -> None:
     load_config()
 
     app = QApplication(sys.argv)
+    instance_socket = QLocalSocket()
+    instance_socket.connectToServer("com.kessel.app")
+    if instance_socket.waitForConnected(250):
+        instance_socket.write(b"activate")
+        instance_socket.waitForBytesWritten(250)
+        return
+
+    QLocalServer.removeServer("com.kessel.app")
+    instance_server = QLocalServer()
+    instance_server.listen("com.kessel.app")
     theme.register_fonts()
     app.setFont(theme.app_font())
+    app.setWindowIcon(QIcon(str(_APP_ICON_PATH)))
 
     startup_settings = QSettings("kessel", "Kessel")
-    dark_mode = bool(startup_settings.value("dark_mode", False))
+    saved_theme_mode = str(startup_settings.value("theme_mode", "system"))
+    theme_mode = saved_theme_mode if saved_theme_mode in _THEME_MODES else "system"
+    dark_mode = _dark_for_theme_mode(theme_mode)
     app.setStyleSheet(theme.stylesheet(dark=dark_mode))
 
     window = KesselWindow()
+
+    def activate_existing_window() -> None:
+        connection = instance_server.nextPendingConnection()
+        if connection is not None:
+            connection.waitForReadyRead(100)
+            connection.deleteLater()
+        window.show()
+        window.raise_()
+        window.activateWindow()
+
+    instance_server.newConnection.connect(activate_existing_window)
     window.show()
     sys.exit(app.exec())
 

@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/app_icon.png" width="128" alt="Kessel Logo">
+  <img src="assets/app_icons/macos-default.png" width="128" alt="Kessel logo in Terracotta">
   <h1>Kessel</h1>
 
   <p>

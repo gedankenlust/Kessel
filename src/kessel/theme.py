@@ -71,7 +71,7 @@ def _base_light() -> dict[str, str]:
         # Sidebar (immer warme Tinte, identisch in beiden Themes)
         "rail": "#1C1410",
         "railText": "#F7F0E8",
-        "railIcon": "#9A8878",
+        "railIcon": "#CBBCAF",
         "overlayShadow": "rgba(34,26,20,0.12)",
     }
 
@@ -104,7 +104,7 @@ def _base_dark() -> dict[str, str]:
         "errorTint": "#331C18",
         "rail": "#1C1410",
         "railText": "#F7F0E8",
-        "railIcon": "#9A8878",
+        "railIcon": "#CBBCAF",
         "overlayShadow": "rgba(0,0,0,0.45)",
     }
 
@@ -302,6 +302,13 @@ QFrame#card, QFrame#cardElevated, QFrame#metricCard, QFrame#resultCard, QFrame#t
 QFrame#resultCard:hover, QFrame#topicCard:hover {{
     border: 1px solid {c["accent"]};
 }}
+QFrame#resultCard:focus, QFrame#topicCard:focus {{
+    border: 2px solid {c["accent"]};
+}}
+QFrame#chatHistoryEmpty {{
+    background-color: transparent;
+    border: none;
+}}
 
 /* ---------- Danger-Zone ---------- */
 QFrame#dangerCard {{
@@ -415,11 +422,15 @@ QPushButton#secondary:disabled {{
 QPushButton#ghost {{
     background-color: transparent;
     color: {c["textMuted"]};
-    border: none;
-    padding: 10px 12px;
+    border: 2px solid transparent;
+    padding: 8px 10px;
 }}
-QPushButton#ghost:hover, QPushButton#ghost:focus {{
+QPushButton#ghost:hover {{
     color: {c["accent"]};
+}}
+QPushButton#ghost:focus {{
+    color: {c["accent"]};
+    border: 2px solid {c["accent"]};
 }}
 
 QPushButton#expandToggle {{
@@ -447,6 +458,21 @@ QLineEdit, QTextEdit, QSpinBox, QComboBox {{
     selection-color: {c["onAccent"]};
 }}
 QLineEdit:focus, QTextEdit:focus, QSpinBox:focus, QComboBox:focus {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["accent"]};
+}}
+
+QFrame#composerFrame {{
+    background-color: {c["tonal"]};
+    border: 1px solid {c["hairline"]};
+    border-radius: 12px;
+}}
+QTextEdit#chatComposerInput {{
+    background-color: transparent;
+    border: 1px solid transparent;
+    min-height: 34px;
+}}
+QTextEdit#chatComposerInput:focus {{
     background-color: {c["surface"]};
     border: 1px solid {c["accent"]};
 }}
@@ -503,11 +529,23 @@ QFrame#chatBubbleAssistant {{
     border-radius: 12px;
 }}
 QLabel#chatBubbleText {{ color: {c["text"]}; font-size: 14px; }}
-QLabel#sourceChip {{
+QLabel#sourceChip, QPushButton#sourceChip {{
     background-color: {c["accentTint"]};
     color: {c["accent"]};
+    border: 1px solid transparent;
     border-radius: 8px;
     padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}}
+QPushButton#sourceChip:hover {{ border-color: {c["accent"]}; }}
+QPushButton#sourceChip:focus {{ border: 2px solid {c["accent"]}; }}
+QLabel#knowledgeBadge {{
+    background-color: {c["tonal"]};
+    color: {c["textMuted"]};
+    border: 1px solid {c["hairline"]};
+    border-radius: 8px;
+    padding: 3px 8px;
     font-size: 11px;
     font-weight: 600;
 }}

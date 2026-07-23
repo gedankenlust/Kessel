@@ -9,10 +9,12 @@ from kessel.config import Settings, reset_settings
 
 
 @pytest.fixture
-def temp_chat_history(tmp_path: Path) -> None:
+def temp_chat_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("KESSEL_DATA_DIR", str(tmp_path / "data"))
     reset_settings()
     settings = Settings(data_dir=tmp_path / "data")
     settings.ensure_dirs()
+    monkeypatch.setattr("kessel.config._settings", settings)
 
 
 def test_add_and_get_messages(temp_chat_history: None) -> None:

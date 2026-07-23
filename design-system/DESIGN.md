@@ -88,6 +88,14 @@ nicht wie ein generiertes Admin-Panel.
 
 ## 4. Token-Verwendungsregeln
 
+### Warum es keine `tokens.css` gibt
+
+Kessel rendert keine Weboberfläche, sondern Qt Widgets. Qt verwendet QSS und unterstützt
+keine CSS Custom Properties wie `var(--accent)`. Eine `tokens.css` würde deshalb weder von
+der App geladen noch eine technische Wirkung haben. `tokens.json` bleibt die einzige
+plattformneutrale Quelle; `src/kessel/theme.py` übersetzt die semantischen Werte in die
+Light-/Dark-Dictionaries und das von Qt verwendete QSS.
+
 | Token | Verwendung | Nicht verwenden für |
 |-------|------------|---------------------|
 | `bg` | App-Canvas (Creme/Tinte) | Cards |
@@ -195,3 +203,4 @@ Preset-Ableitungen bestätigt: B2, B4, C4, D2, E2, E3, F2, G3. Kein Immersive-Ka
 | 2026-07-21 | G1/G2/G3 | scharfe Komponenten → gerundet (10/12 px) | Folge aus E1 |
 | 2026-07-21 | I3 | Rail 56 px + Index 200 px → eine 224-px-Tinte-Sidebar (Icon+Label) | „3 Spalten, 2 Logos" |
 | 2026-07-21 | Logo | Gradient-„K" → Original-Kessel-Logo 36 px | User-Korrektur |
+| 2026-07-22 | Sidebar-Kontrast | `railIcon` `#9A8878` → `#CBBCAF` | Inaktive Labels kaum lesbar |
