@@ -18,7 +18,7 @@
 <br>
 
 <div align="center">
-  <img src="assets/main.png" alt="Kessel Desktop App" width="800">
+  <img src="assets/readme-main.png" alt="Kessel Desktop App" width="800">
 </div>
 
 <br>
