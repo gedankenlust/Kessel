@@ -1,1 +1,1 @@
-"""Tests für Kessel."""
+"""Tests for Kessel."""

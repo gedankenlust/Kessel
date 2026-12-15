@@ -1,60 +1,116 @@
-"""Embeddings über Ollama."""
+"""Embeddings via Ollama."""
 
 from __future__ import annotations
 
 import time
-from typing import cast
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 import ollama
-from ollama import Client
 
 from kessel.config import get_settings
+from kessel.i18n import t
+
+# Bump when the way texts are embedded changes, so existing indexes get rebuilt.
+_EMBEDDING_FORMAT = 2
+_BATCH_SIZE = 32
 
 
 class EmbeddingError(Exception):
-    """Fehler beim Erzeugen von Embeddings."""
+    """Raised when embeddings cannot be generated."""
 
-    pass
+
+@dataclass(frozen=True)
+class EmbeddingProfile:
+    """How a model family expects its input and how close related texts score."""
+
+    query_prefix: str = ""
+    document_prefix: str = ""
+    topic_similarity: float = 0.6
+    # Cosine similarity of unrelated and of clearly matching texts. Every model has its own
+    # range, so raw values say little about relevance.
+    relevance_range: tuple[float, float] = (0.0, 0.8)
+
+    def relevance(self, similarity: float) -> float:
+        """Map a cosine similarity to a relevance from 0 to 1."""
+        low, high = self.relevance_range
+        return min(1.0, max(0.0, (similarity - low) / (high - low)))
+
+
+_PROFILES = {
+    "embeddinggemma": EmbeddingProfile(
+        query_prefix="task: search result | query: ",
+        document_prefix="title: none | text: ",
+        topic_similarity=0.45,
+        relevance_range=(0.1, 0.55),
+    ),
+    "bge-m3": EmbeddingProfile(topic_similarity=0.52, relevance_range=(0.33, 0.7)),
+    "nomic-embed-text": EmbeddingProfile(
+        query_prefix="search_query: ",
+        document_prefix="search_document: ",
+        topic_similarity=0.72,
+        relevance_range=(0.3, 0.8),
+    ),
+}
 
 
 class EmbeddingClient:
-    """Client für Ollama-Embeddings."""
+    """Client for Ollama embeddings."""
 
     def __init__(self, base_url: str | None = None, model: str | None = None) -> None:
         settings = get_settings()
         self.base_url = base_url or settings.ollama_url
         self.model = model or settings.embedding_model
-        self._client: Client | None = None
+        self.profile = _PROFILES.get(self.model.split(":")[0], EmbeddingProfile())
+        self._client: ollama.Client | None = None
 
     @property
-    def client(self) -> Client:
+    def client(self) -> ollama.Client:
+        """The lazily created Ollama client."""
         if self._client is None:
             self._client = ollama.Client(host=self.base_url)
         return self._client
 
-    def embed(self, text: str, retries: int = 2) -> list[float]:
-        """Erzeugt ein Embedding für einen einzelnen Text."""
-        last_error: Exception | None = None
+    @property
+    def signature(self) -> str:
+        """Identify the vector space; vectors with different signatures never mix."""
+        return f"{self.model.removesuffix(':latest')}|{_EMBEDDING_FORMAT}"
+
+    def _embed(self, texts: Sequence[str], retries: int) -> list[list[float]]:
         for attempt in range(retries + 1):
             try:
-                response = self.client.embeddings(model=self.model, prompt=text)
-                return cast(list[float], response["embedding"])
+                response = self.client.embed(model=self.model, input=list(texts))
+                return [list(vector) for vector in response.embeddings]
             except Exception as exc:
-                last_error = exc
-                if attempt < retries:
-                    time.sleep(0.5 * (attempt + 1))
+                missing_model = isinstance(exc, ollama.ResponseError) and exc.status_code == 404
+                if attempt == retries or missing_model:
+                    raise EmbeddingError(
+                        t("error.embedding", model=self.model, url=self.base_url, error=exc)
+                    ) from exc
+                time.sleep(0.5 * (attempt + 1))
+        raise AssertionError("unreachable")
 
-        raise EmbeddingError(
-            f"Konnte Embedding für Modell '{self.model}' nicht erzeugen. "
-            f"Läuft Ollama unter {self.base_url}? Fehler: {last_error}"
-        ) from last_error
+    def embed_query(self, text: str, retries: int = 2) -> list[float]:
+        """Embed a search query."""
+        return self._embed([self.profile.query_prefix + text], retries)[0]
 
-    def embed_batch(self, texts: list[str], retries: int = 2) -> list[list[float]]:
-        """Erzeugt Embeddings für mehrere Texte."""
-        return [self.embed(text, retries=retries) for text in texts]
+    def embed_documents(
+        self,
+        texts: Sequence[str],
+        retries: int = 2,
+        progress: Callable[[int, int], None] | None = None,
+    ) -> list[list[float]]:
+        """Embed stored texts in batches."""
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), _BATCH_SIZE):
+            batch = texts[start : start + _BATCH_SIZE]
+            vectors.extend(self._embed([self.profile.document_prefix + x for x in batch], retries))
+            if progress is not None:
+                progress(len(vectors), len(texts))
+        return vectors
 
     def health_check(self) -> bool:
-        """Prüft, ob Ollama erreichbar ist."""
+        """Return whether Ollama is reachable."""
         try:
             self.client.list()
             return True

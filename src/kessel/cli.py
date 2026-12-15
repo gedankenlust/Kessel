@@ -1,235 +1,271 @@
-"""Kessel-CLI."""
+"""Kessel command line interface."""
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
+from rich.progress import Progress
 from rich.table import Table
 
-from kessel.buckets import assign_buckets, list_buckets, refine_all_bucket_names
+from kessel import __version__
+from kessel.buckets import refine_all_bucket_names
 from kessel.chat_history import clear_history
 from kessel.config import get_settings
-from kessel.desktop import run_desktop
 from kessel.embeddings import EmbeddingClient, EmbeddingError
-from kessel.ingest import ingest_directory, ingest_file, ingest_text, ingest_url, is_url
+from kessel.evidence import display_source_name
+from kessel.i18n import t, tn
+from kessel.indexing import Indexer, IndexOutdatedError, rebuild_index
+from kessel.ingest import ingest_file, ingest_text, ingest_url, is_supported, is_url, iter_files
 from kessel.models import DocumentChunk
-from kessel.rag import ChatError, chat
+from kessel.rag import ChatError, chat_stream
 from kessel.search import search
 from kessel.store import DocumentStore
 
-app = typer.Typer(
-    help="Kessel – lokaler Wissens-Topf mit RAG.",
-    no_args_is_help=True,
-)
+app = typer.Typer(help="Kessel: a local knowledge pot with RAG.", no_args_is_help=True)
 console = Console()
 
+Force = Annotated[bool, typer.Option("--force", "-f", help="Do not ask for confirmation.")]
 
-def _index_chunks(chunks: list[DocumentChunk], path: Path | str | None = None) -> int:
-    """Hilfsfunktion: Embeddings erzeugen, Buckets zuweisen und speichern."""
-    store = DocumentStore()
-    embedder = EmbeddingClient()
 
+def _print_version(value: bool) -> None:
+    if value:
+        console.print(f"Kessel {__version__}")
+        raise typer.Exit
+
+
+@app.callback()
+def main(
+    version: Annotated[
+        bool,
+        typer.Option("--version", callback=_print_version, is_eager=True, help="Show version."),
+    ] = False,
+) -> None:
+    """Load the settings before any command runs."""
+    get_settings()
+
+
+def _fail(message: object) -> typer.Exit:
+    console.print(f"[red]{escape(str(message))}[/red]")
+    return typer.Exit(1)
+
+
+@contextmanager
+def _report_errors() -> Iterator[None]:
+    """Show expected problems as one line instead of a traceback."""
     try:
-        embeddings = embedder.embed_batch([c.content for c in chunks])
-    except EmbeddingError as exc:
-        console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(1) from exc
+        yield
+    except (EmbeddingError, IndexOutdatedError, ChatError, ValueError, RuntimeError) as exc:
+        raise _fail(exc) from exc
 
-    buckets = assign_buckets(chunks, embeddings, store=store, embedder=embedder)
-    ids = store.add(chunks, embeddings, buckets=buckets)
-    return len(ids)
+
+def _report_saved(count: int) -> None:
+    message = tn("toast.saved", count) if count else t("toast.unchanged")
+    console.print(f"[green]{message}[/green]")
+
+
+def _index(chunks: list[DocumentChunk]) -> None:
+    if not chunks:
+        raise _fail(t("cli.nothing_to_save"))
+    _report_saved(Indexer(DocumentStore(), EmbeddingClient()).add(chunks))
 
 
 @app.command()
-def add(
-    text: Annotated[str, typer.Argument(help="Text, der in den Kessel soll.")],
-) -> None:
-    """Wirft einen Text in den Kessel."""
-    chunks = ingest_text(text)
-    if not chunks:
-        console.print("[yellow]Kein Inhalt zum Speichern.[/yellow]")
-        raise typer.Exit(1)
-
-    count = _index_chunks(chunks)
-    console.print(f"[green]{count} Chunk(s) im Kessel gespeichert.[/green]")
+def add(text: Annotated[str, typer.Argument(help="Text to store.")]) -> None:
+    """Throw a text into the pot."""
+    with _report_errors():
+        _index(ingest_text(text))
 
 
 @app.command()
 def ingest(
-    target: Annotated[str, typer.Argument(help="Datei, Ordner oder URL zum Importieren.")],
+    target: Annotated[str, typer.Argument(help="File, folder or URL to import.")],
 ) -> None:
-    """Importiert eine Datei, einen Ordner oder eine URL in den Kessel."""
-    if is_url(target):
-        chunks = ingest_url(target)
-        count = _index_chunks(chunks, path=target)
-        console.print(f"[green]{count} Chunk(s) aus URL indexiert.[/green]")
-        return
+    """Import a file, a folder or a web page. Importing again updates the stored version."""
+    with _report_errors():
+        if is_url(target):
+            _index(ingest_url(target))
+            return
 
-    path = Path(target)
-    if not path.exists():
-        console.print(f"[red]Pfad nicht gefunden: {path}[/red]")
-        raise typer.Exit(1)
+        path = Path(target).expanduser()
+        if not path.exists():
+            raise _fail(t("cli.path_not_found", path=path))
+        if path.is_file():
+            _index(ingest_file(path))
+            return
 
-    chunks = ingest_file(path) if path.is_file() else ingest_directory(path)
-
-    if not chunks:
-        console.print("[yellow]Keine unterstützten Dateien gefunden.[/yellow]")
-        raise typer.Exit(1)
-
-    count = _index_chunks(chunks, path=path)
-    console.print(f"[green]{count} Chunk(s) aus {path} indexiert.[/green]")
+        files = [file for file in iter_files(path) if is_supported(file)]
+        if not files:
+            raise _fail(t("cli.no_supported_files"))
+        indexer = Indexer(DocumentStore(), EmbeddingClient())
+        saved = 0
+        with Progress(console=console, transient=True) as progress:
+            task = progress.add_task("", total=len(files))
+            for file in files:
+                progress.update(task, description=escape(file.name))
+                try:
+                    chunks = ingest_file(file)
+                except Exception as exc:
+                    message = t("toast.import_error", name=file.name, error=exc)
+                    progress.console.print(f"[yellow]{escape(message)}[/yellow]")
+                else:
+                    saved += indexer.add(chunks)
+                progress.advance(task)
+        _report_saved(saved)
 
 
 @app.command(name="search")
 def search_cmd(
-    query: Annotated[str, typer.Argument(help="Suchanfrage.")],
-    top_k: Annotated[int, typer.Option("--top-k", "-k", help="Anzahl Ergebnisse.")] = 5,
-    bucket: Annotated[
-        str | None, typer.Option("--bucket", "-b", help="Auf Bucket eingrenzen.")
-    ] = None,
+    query: Annotated[str, typer.Argument(help="What to look for.")],
+    top_k: Annotated[int, typer.Option("--top-k", "-k", min=1, help="Number of results.")] = 5,
+    bucket: Annotated[str | None, typer.Option("--bucket", "-b", help="Limit to a topic.")] = None,
 ) -> None:
-    """Durchsucht den Kessel semantisch."""
-    try:
+    """Search by meaning and keywords."""
+    with _report_errors():
         results = search(query, top_k=top_k, filter_bucket=bucket)
-    except EmbeddingError as exc:
-        console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(1) from exc
-
     if not results:
-        console.print("[yellow]Keine Treffer gefunden.[/yellow]")
+        console.print(f"[yellow]{t('search.no_results')}[/yellow]")
         return
 
-    table = Table(title=f"Ergebnisse für: {query}")
-    table.add_column("Quelle", style="cyan", no_wrap=True)
-    table.add_column("Bucket", style="blue")
-    table.add_column("Score", style="magenta")
-    table.add_column("Inhalt")
-
+    table = Table(title=escape(t("cli.results_for", query=query)))
+    table.add_column(t("sources.source"), style="cyan")
+    table.add_column(t("cli.topic"), style="blue")
+    table.add_column(t("cli.score"), style="magenta", justify="right")
+    table.add_column(t("cli.content"))
     for result in results:
-        preview = result.chunk.content.replace("\n", " ")[:200]
+        content = result.chunk.content.replace("\n", " ")
         table.add_row(
-            result.chunk.source,
-            result.chunk.bucket or "-",
-            f"{result.score:.2f}",
-            f"{preview}..." if len(result.chunk.content) > 200 else preview,
+            escape(display_source_name(result.chunk.source)),
+            escape(result.chunk.bucket or "-"),
+            f"{result.score:.0%}",
+            escape(content if len(content) <= 200 else f"{content[:200]}…"),
         )
-
     console.print(table)
 
 
 @app.command(name="chat")
 def chat_cmd(
-    question: Annotated[str, typer.Argument(help="Frage an den Kessel.")],
-    top_k: Annotated[int, typer.Option("--top-k", "-k", help="Anzahl Kontext-Chunks.")] = 5,
+    question: Annotated[str, typer.Argument(help="Question for your sources.")],
+    top_k: Annotated[int, typer.Option("--top-k", "-k", min=1, help="Sections to consult.")] = 10,
 ) -> None:
-    """Startet einen RAG-Chat über den Kessel-Inhalt."""
-    try:
-        answer = chat(question, top_k=top_k)
-    except (EmbeddingError, ChatError) as exc:
-        console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(1) from exc
+    """Ask a question; the answer comes from your sources only."""
+    with _report_errors():
+        stream = chat_stream(question, top_k=top_k)
+        answer = "".join(stream)
+    answer = re.sub(r"\[K(\d+)\]", r"[\1]", answer)
+    sources = ", ".join(
+        f"[{number}] {display_source_name(ref.source)}"
+        for number, ref in enumerate(stream.evidence, start=1)
+    )
+    console.print(
+        Panel(
+            escape(answer),
+            title="Kessel",
+            subtitle=escape(f"{t('cli.sources')}: {sources}") if stream.evidence else None,
+            border_style="green",
+        )
+    )
 
-    console.print(Panel(answer, title="Kessel", border_style="green"))
 
-
-@app.command(name="buckets")
-def buckets_cmd() -> None:
-    """Zeigt alle automatisch erkannten Buckets an."""
-    buckets = list_buckets()
-    if not buckets:
-        console.print("[yellow]Noch keine Buckets vorhanden.[/yellow]")
+@app.command()
+def buckets() -> None:
+    """List the automatically detected topics."""
+    counts = DocumentStore().bucket_counts()
+    if not counts:
+        console.print(f"[yellow]{t('cli.no_topics')}[/yellow]")
         return
-
-    table = Table(title="Kessel-Buckets")
-    table.add_column("Bucket", style="blue")
-    table.add_column("Chunks", style="magenta", justify="right")
-
-    for name, count in buckets.items():
-        table.add_row(name, str(count))
-
+    table = Table()
+    table.add_column(t("cli.topic"), style="blue")
+    table.add_column(t("cli.sections"), style="magenta", justify="right")
+    for name, count in counts.items():
+        table.add_row(escape(name), str(count))
     console.print(table)
+
+
+@app.command(name="refine-buckets")
+def refine_buckets() -> None:
+    """Let the chat model find better topic names."""
+    with console.status(t("topics.refining")):
+        renamed = refine_all_bucket_names()
+    if not renamed:
+        console.print(f"[yellow]{t('cli.nothing_renamed')}[/yellow]")
+        return
+    table = Table()
+    table.add_column(t("cli.old_name"), style="cyan")
+    table.add_column(t("cli.new_name"), style="green")
+    for old, new in renamed.items():
+        table.add_row(escape(old), escape(new))
+    console.print(table)
+
+
+@app.command()
+def reindex() -> None:
+    """Rebuild the index, for example after changing the embedding model."""
+    with _report_errors(), Progress(console=console, transient=True) as progress:
+        task = progress.add_task(t("index.rebuilding"), total=None)
+        count = rebuild_index(
+            DocumentStore(),
+            EmbeddingClient(),
+            progress=lambda done, total: progress.update(task, completed=done, total=total),
+        )
+    console.print(f"[green]{t('index.rebuilt', count=count)}[/green]")
 
 
 @app.command()
 def status() -> None:
-    """Zeigt den aktuellen Status des Kessels an."""
+    """Show settings and the state of the library."""
     settings = get_settings()
     store = DocumentStore()
     embedder = EmbeddingClient()
 
-    table = Table(title="Kessel-Status")
-    table.add_column("Einstellung", style="cyan")
-    table.add_column("Wert")
+    def yes_no(value: bool) -> str:
+        return t("cli.yes") if value else t("cli.no")
 
-    table.add_row("Datenverzeichnis", str(settings.data_dir))
-    table.add_row("Embedding-Modell", settings.embedding_model)
-    table.add_row("Chat-Modell", settings.chat_model)
-    table.add_row("Chunks gespeichert", str(store.count()))
-    table.add_row("Buckets", str(len(list_buckets(store))))
-    table.add_row("Ollama erreichbar", "ja" if embedder.health_check() else "nein")
-
+    table = Table()
+    table.add_column(t("cli.setting"), style="cyan")
+    table.add_column(t("cli.value"))
+    table.add_row(t("settings.data_folder"), escape(str(settings.data_dir)))
+    table.add_row(t("settings.embedding_model"), escape(settings.embedding_model))
+    table.add_row(t("settings.chat_model"), escape(settings.chat_model))
+    table.add_row(t("settings.vision_model"), escape(settings.vision_model))
+    table.add_row(t("cli.sources"), str(len(store.source_counts())))
+    table.add_row(t("cli.sections"), str(store.count()))
+    table.add_row(t("header.topics"), str(len(store.bucket_counts())))
+    table.add_row(t("cli.index_current"), yes_no(not store.needs_rebuild(embedder.signature)))
+    table.add_row(t("cli.ollama_reachable"), yes_no(embedder.health_check()))
     console.print(table)
 
 
 @app.command()
-def reset(
-    force: Annotated[bool, typer.Option("--force", "-f", help="Löschung bestätigen.")] = False,
-) -> None:
-    """Löscht alle gespeicherten Daten."""
+def reset(force: Force = False) -> None:
+    """Delete all stored content. Original files stay untouched."""
     if not force:
-        console.print("[red]Dies löscht alle Daten. Nutze --force, um fortzufahren.[/red]")
-        raise typer.Exit(1)
-
-    store = DocumentStore()
-    store.reset()
-    console.print("[green]Kessel geleert.[/green]")
-
-
-@app.command(name="refine-buckets")
-def refine_buckets_cmd(
-    force: Annotated[bool, typer.Option("--force", "-f", help="Bestätigen.")] = False,
-) -> None:
-    """Benennt alle Buckets mit Hilfe des Chat-Modells um."""
-    if not force:
-        console.print(
-            "[yellow]Dies ruft das LLM für jeden Bucket auf und kann etwas dauern. "
-            "Nutze --force, um fortzufahren.[/yellow]"
-        )
-        raise typer.Exit(1)
-
-    mapping = refine_all_bucket_names()
-    if not mapping:
-        console.print("[yellow]Keine Buckets zum Umbenennen gefunden.[/yellow]")
-        return
-
-    table = Table(title="Buckets verfeinert")
-    table.add_column("Alt", style="cyan")
-    table.add_column("Neu", style="green")
-    for old, new in mapping.items():
-        table.add_row(old, new)
-    console.print(table)
+        typer.confirm(t("cli.reset_confirm"), abort=True)
+    DocumentStore().reset()
+    console.print(f"[green]{t('cli.reset_done')}[/green]")
 
 
 @app.command(name="clear-history")
-def clear_history_cmd(
-    force: Annotated[bool, typer.Option("--force", "-f", help="Löschung bestätigen.")] = False,
-) -> None:
-    """Löscht den gesamten Chat-Verlauf."""
+def clear_history_cmd(force: Force = False) -> None:
+    """Delete the chat history."""
     if not force:
-        console.print("[red]Dies löscht den Chat-Verlauf. Nutze --force, um fortzufahren.[/red]")
-        raise typer.Exit(1)
-
+        typer.confirm(t("cli.history_confirm"), abort=True)
     clear_history()
-    console.print("[green]Chat-Verlauf gelöscht.[/green]")
+    console.print(f"[green]{t('toast.history_cleared')}[/green]")
 
 
 @app.command()
 def desktop() -> None:
-    """Startet die Desktop-Oberfläche."""
+    """Start the desktop app."""
+    from kessel.desktop import run_desktop
+
     run_desktop()
 
 

@@ -5,9 +5,6 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterator
-from typing import Any, cast
-
-import ollama
 
 from kessel.chat_history import add_message, get_messages
 from kessel.config import get_settings
@@ -23,12 +20,23 @@ from kessel.evidence import (
     strip_markers,
 )
 from kessel.i18n import t
+from kessel.llm import ask
 from kessel.models import DocumentChunk, SearchResult
 from kessel.search import search
+from kessel.search_index import query_terms
+from kessel.stopwords import STOPWORDS
 from kessel.store import DocumentStore
 
 _MAX_LIST_CHUNKS = 80
+_HISTORY_MESSAGES = 10
+_NO_ANSWER = "NO_ANSWER"
+_VERDICT_SCHEMA = {
+    "type": "object",
+    "properties": {"supported": {"type": "boolean"}},
+    "required": ["supported"],
+}
 _CITATION_RE = re.compile(r"\[(K[1-9][0-9]*)\]")
+_CITATION_GROUP_RE = re.compile(r"\[\s*(K\d+(?:\s*[,;]\s*K\d+)*)\s*\]")
 _LIST_QUERY_KEYWORDS = (
     "alle",
     "sämtliche",
@@ -74,10 +82,6 @@ class ChatError(Exception):
     """An error raised while generating or validating a chat response."""
 
 
-def _system_prompt() -> str:
-    return t("rag.system_prompt")
-
-
 def _is_list_query(question: str) -> bool:
     """Use a cheap deterministic signal; grounding itself is verified separately."""
     words = set(re.findall(r"\b\w+\b", question.casefold()))
@@ -95,11 +99,11 @@ def is_inventory_query(question: str) -> bool:
 
 def _inventory_answer(store: DocumentStore) -> tuple[str, list[str]]:
     """Build a privacy-safe inventory directly from persisted metadata."""
-    sources = store.list_sources()
-    if not sources:
+    counts = store.source_counts()
+    if not counts:
         return t("rag.inventory_empty"), []
-
-    chunk_count = sum(store.count_source(source) for source in sources)
+    sources = list(counts)
+    chunk_count = sum(counts.values())
     summary_key = "rag.inventory_summary_one" if len(sources) == 1 else "rag.inventory_summary_many"
     lines = [
         t(summary_key, source_count=len(sources), chunk_count=chunk_count),
@@ -107,31 +111,11 @@ def _inventory_answer(store: DocumentStore) -> tuple[str, list[str]]:
         *(f"- {display_source_name(source)}" for source in sources),
     ]
     topic_names = sorted(
-        name
-        for name in store.bucket_counts()
-        if name.casefold() not in {"unknown", "unbekannt"}
+        name for name in store.bucket_counts() if name.casefold() not in {"unknown", "unbekannt"}
     )
     if topic_names:
         lines.extend(("", t("rag.inventory_topics", topics=", ".join(topic_names))))
     return "\n".join(lines), sources
-
-
-def _response_text(response: Any) -> str:
-    try:
-        return cast(str, response["message"]["content"]).strip()
-    except (KeyError, TypeError) as exc:
-        raise ValueError("Model response did not contain message content") from exc
-
-
-def _json_response(response: Any) -> dict[str, Any]:
-    raw = _response_text(response)
-    try:
-        payload = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ValueError("Model response was not valid JSON") from exc
-    if not isinstance(payload, dict):
-        raise ValueError("Model response JSON was not an object")
-    return payload
 
 
 def _candidate_chunks(
@@ -151,105 +135,69 @@ def _candidate_chunks(
     return store.get_source_chunks(source)[:_MAX_LIST_CHUNKS]
 
 
-def _label_chunks(chunks: list[DocumentChunk]) -> tuple[str, dict[str, DocumentChunk]]:
-    labels: dict[str, DocumentChunk] = {}
-    parts: list[str] = []
-    for position, chunk in enumerate(chunks, start=1):
-        label = f"K{position}"
-        labels[label] = chunk
-        content = chunk.content.replace("\n", " ").strip()
-        source = display_source_name(chunk.source)
-        parts.append(f"[{label}] Source: {source}; section: {chunk.index + 1}\n{content}")
-    return "\n\n---\n\n".join(parts), labels
+def _format_chunk(label: str, chunk: DocumentChunk) -> str:
+    # Line breaks stay intact: they separate table rows and list items.
+    source = display_source_name(chunk.source)
+    return f"[{label}] Source: {source}; section: {chunk.index + 1}\n{chunk.content.strip()}"
 
 
-def _cited_context(labels: dict[str, DocumentChunk], citations: set[str]) -> str:
-    """Format only the chunks that the candidate answer actually cited."""
-    parts: list[str] = []
-    for label in sorted(citations, key=lambda value: int(value[1:])):
-        chunk = labels[label]
-        content = chunk.content.replace("\n", " ").strip()
-        source = display_source_name(chunk.source)
-        parts.append(f"[{label}] Source: {source}; section: {chunk.index + 1}\n{content}")
-    return "\n\n---\n\n".join(parts)
+def _format_context(labels: dict[str, DocumentChunk]) -> str:
+    return "\n\n---\n\n".join(_format_chunk(label, chunk) for label, chunk in labels.items())
 
 
 def _history_messages(session_id: str) -> list[dict[str, str]]:
-    history: list[dict[str, str]] = []
-    for message in get_messages(session_id, limit=10):
-        history.append(
-            {
-                "role": message["role"],
-                "content": strip_markers(message["content"]),
-            }
-        )
-    return history
+    return [
+        {
+            "role": message["role"],
+            "content": _CITATION_RE.sub("", strip_markers(message["content"])),
+        }
+        for message in get_messages(session_id, limit=_HISTORY_MESSAGES)
+    ]
+
+
+def _normalize_citations(answer: str) -> str:
+    """Rewrite variants such as "[K1, K2]" to "[K1] [K2]"."""
+    return _CITATION_GROUP_RE.sub(
+        lambda match: " ".join(f"[{label}]" for label in re.findall(r"K\d+", match.group(1))),
+        answer,
+    )
 
 
 def _generate_candidate(
-    *,
-    client: ollama.Client,
-    model: str,
-    question: str,
-    context: str,
-    system_prompt: str,
-    history: list[dict[str, str]],
-) -> tuple[str, set[str]]:
+    question: str, context: str, system_prompt: str, history: list[dict[str, str]]
+) -> str:
+    """Return a cited answer, or an empty string if the model found none.
+
+    Plain text instead of JSON, because quotation marks inside an answer would end the
+    JSON string early and cut the answer off.
+    """
     prompt = t("rag.grounded_prompt", context=context, question=question)
-    messages = [{"role": "system", "content": system_prompt}, *history]
-    messages.append({"role": "user", "content": prompt})
-    response = client.chat(
-        model=model,
-        messages=messages,
-        format="json",
-        options={"temperature": 0},
+    answer = ask(
+        get_settings().chat_model,
+        [
+            {"role": "system", "content": system_prompt},
+            *history,
+            {"role": "user", "content": prompt},
+        ],
     )
-    payload = _json_response(response)
-    answer = payload.get("answer")
-    citations = payload.get("citations")
-    if not isinstance(answer, str) or not isinstance(citations, list):
-        return "", set()
-    declared = {citation for citation in citations if isinstance(citation, str)}
-    inline = set(_CITATION_RE.findall(answer))
-    if not answer.strip() or not declared or declared != inline:
-        return "", set()
-    return answer.strip(), declared
+    return "" if _NO_ANSWER in answer else _normalize_citations(answer)
 
 
-def _verify_candidate(
-    *,
-    client: ollama.Client,
-    model: str,
-    question: str,
-    answer: str,
-    context: str,
-    citations: set[str],
-) -> set[str]:
+def _is_supported(question: str, answer: str, context: str) -> bool:
     """Use a separate, context-only pass to reject unsupported answers."""
-    prompt = t(
-        "rag.verify_prompt",
-        question=question,
-        answer=answer,
-        context=context,
-        citations=", ".join(sorted(citations)),
-    )
-    response = client.chat(
-        model=model,
-        messages=[
+    prompt = t("rag.verify_prompt", question=question, answer=answer, context=context)
+    verdict = ask(
+        get_settings().chat_model,
+        [
             {"role": "system", "content": t("rag.verify_system_prompt")},
             {"role": "user", "content": prompt},
         ],
-        format="json",
-        options={"temperature": 0},
+        schema=_VERDICT_SCHEMA,
     )
-    payload = _json_response(response)
-    if payload.get("supported") is not True:
-        return set()
-    verified = payload.get("citations")
-    if not isinstance(verified, list):
-        return set()
-    verified_ids = {citation for citation in verified if isinstance(citation, str)}
-    return citations if citations.issubset(verified_ids) else set()
+    try:
+        return json.loads(verdict).get("supported") is True
+    except (json.JSONDecodeError, AttributeError):
+        return False
 
 
 def _strict_no_evidence(question: str) -> str:
@@ -258,42 +206,18 @@ def _strict_no_evidence(question: str) -> str:
 
 def _has_query_anchor(question: str, chunks: list[DocumentChunk]) -> bool:
     """Detect literal evidence that distinguishes a failed check from no match."""
-    stop_words = {
-        "aber",
-        "aus",
-        "das",
-        "dem",
-        "den",
-        "der",
-        "die",
-        "du",
-        "ein",
-        "eine",
-        "für",
-        "habe",
-        "ich",
-        "im",
-        "in",
-        "ist",
-        "kessel",
-        "mir",
-        "the",
-        "was",
-        "what",
-        "wie",
-        "you",
-    }
-    terms = {
-        word
-        for word in re.findall(r"\b\w+\b", question.casefold())
-        if len(word) >= 4 and word not in stop_words
-    }
-    if not terms:
-        return False
     searchable = " ".join(
         f"{chunk.content} {display_source_name(chunk.source)}".casefold() for chunk in chunks
     )
-    return any(term in searchable for term in terms)
+    return any(
+        term in searchable
+        for term in query_terms(question)
+        if len(term) >= 4 and term not in STOPWORDS
+    )
+
+
+def _chat_error(exc: Exception) -> ChatError:
+    return ChatError(t("rag.chat_error", model=get_settings().chat_model, error=exc))
 
 
 class ChatStream:
@@ -351,12 +275,10 @@ class ChatStream:
             yield from self._finish(stored_answer, lookup.result.answer)
             return
 
-        settings = get_settings()
-        embedder = self._embedder or EmbeddingClient()
         results = search(
             query=self.question,
             store=store,
-            embedder=embedder,
+            embedder=self._embedder or EmbeddingClient(),
             top_k=self._top_k,
         )
         chunks = _candidate_chunks(self.question, results, store)
@@ -365,41 +287,28 @@ class ChatStream:
             yield from self._finish(answer, t("rag.no_results"))
             return
 
-        context, labels = _label_chunks(chunks)
+        labels = {f"K{position}": chunk for position, chunk in enumerate(chunks, start=1)}
         history = _history_messages(self._session_id) if self._include_history else []
-        client = ollama.Client(host=settings.ollama_url)
-        answer = ""
-        citations: set[str] = set()
         try:
-            answer, citations = _generate_candidate(
-                client=client,
-                model=settings.chat_model,
-                question=self.question,
-                context=context,
-                system_prompt=self._system_prompt or _system_prompt(),
-                history=history,
+            answer = _generate_candidate(
+                self.question,
+                _format_context(labels),
+                self._system_prompt or t("rag.system_prompt"),
+                history,
             )
-            if not citations or not citations.issubset(labels):
-                answer = ""
-            if answer:
-                citations = _verify_candidate(
-                    client=client,
-                    model=settings.chat_model,
-                    question=self.question,
-                    answer=answer,
-                    context=_cited_context(labels, citations),
-                    citations=citations,
-                )
-        except ValueError:
-            answer = ""
-            citations = set()
+            citations = set(_CITATION_RE.findall(answer))
+            cited = {label: chunk for label, chunk in labels.items() if label in citations}
+            rejected = bool(answer) and not (
+                citations
+                and len(cited) == len(citations)
+                and _is_supported(self.question, answer, _format_context(cited))
+            )
         except Exception as exc:
-            raise ChatError(
-                t("rag.chat_error", model=settings.chat_model, error=str(exc))
-            ) from exc
+            raise _chat_error(exc) from exc
 
-        if not answer or not citations:
-            if _has_query_anchor(self.question, chunks):
+        if not answer or rejected:
+            # "Could not verify" is only honest if the sources do touch the question.
+            if rejected and _has_query_anchor(self.question, chunks):
                 failed = t("rag.validation_failed")
                 yield from self._finish(failed, failed)
             else:
@@ -407,14 +316,12 @@ class ChatStream:
                 yield from self._finish(refused, t("rag.no_results"))
             return
 
-        ordered_citations = sorted(citations, key=lambda value: int(value[1:]))
+        # Number the citations consecutively, so [K1] always means the first listed source.
+        numbers = {label: f"[K{position}]" for position, label in enumerate(cited, start=1)}
+        answer = _CITATION_RE.sub(lambda match: numbers[match.group(1)], answer)
         self.evidence = [
-            EvidenceRef(
-                source=labels[label].source,
-                index=labels[label].index,
-                chunk_id=labels[label].id,
-            )
-            for label in ordered_citations
+            EvidenceRef(source=chunk.source, index=chunk.index, chunk_id=chunk.id)
+            for chunk in cited.values()
         ]
         self.sources = sorted({ref.source for ref in self.evidence})
         markers = " ".join(evidence_marker(ref) for ref in self.evidence)
@@ -468,19 +375,17 @@ def chat(
 
 def general_chat(question: str, session_id: str = "default") -> str:
     """Answer from model knowledge only after explicit user opt-in."""
-    settings = get_settings()
-    client = ollama.Client(host=settings.ollama_url)
     try:
-        response = client.chat(
-            model=settings.chat_model,
-            messages=[
+        answer = ask(
+            get_settings().chat_model,
+            [
                 {"role": "system", "content": t("rag.general_system_prompt")},
                 {"role": "user", "content": question},
             ],
+            temperature=0.7,
         )
-        answer = _response_text(response)
     except Exception as exc:
-        raise ChatError(t("rag.chat_error", model=settings.chat_model, error=str(exc))) from exc
+        raise _chat_error(exc) from exc
     stored_answer = f"{answer}\n\n{general_knowledge_marker()}"
     add_message("assistant", stored_answer, session_id=session_id)
     return stored_answer

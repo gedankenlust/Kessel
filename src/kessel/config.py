@@ -1,93 +1,107 @@
-"""Konfiguration und Pfade für Kessel."""
+"""Configuration and paths for Kessel.
+
+Precedence, highest first: ``KESSEL_*`` environment variables, ``config.toml``, defaults.
+"""
 
 from __future__ import annotations
 
 import contextlib
 import os
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from kessel.i18n import set_language
+from kessel.i18n import set_language, system_language
 
 DEFAULT_CONFIG_DIR = Path.home() / ".kessel"
 DEFAULT_DATA_DIR = DEFAULT_CONFIG_DIR / "data"
 DEFAULT_CONFIG_PATH = DEFAULT_CONFIG_DIR / "config.toml"
 
-_ENV_KEY_MAP: dict[str, str] = {
-    "data_dir": "KESSEL_DATA_DIR",
-    "ollama_url": "KESSEL_OLLAMA_URL",
-    "embedding_model": "KESSEL_EMBEDDING_MODEL",
-    "chat_model": "KESSEL_CHAT_MODEL",
-    "chunk_size": "KESSEL_CHUNK_SIZE",
-    "chunk_overlap": "KESSEL_CHUNK_OVERLAP",
-    "search_top_k": "KESSEL_SEARCH_TOP_K",
-    "vision_model": "KESSEL_VISION_MODEL",
+DEFAULT_OLLAMA_URL = "http://localhost:11434"
+DEFAULT_EMBEDDING_MODEL = "embeddinggemma"
+DEFAULT_CHAT_MODEL = "qwen3.5:4b"
+DEFAULT_VISION_MODEL = "qwen3.5:4b"
+
+# (section, key) in config.toml -> settings field.
+_FILE_KEYS: dict[tuple[str | None, str], str] = {
+    (None, "data_dir"): "data_dir",
+    ("ollama", "ollama_url"): "ollama_url",
+    ("ollama", "embedding_model"): "embedding_model",
+    ("ollama", "chat_model"): "chat_model",
+    ("ollama", "vision_model"): "vision_model",
+    ("chunking", "chunk_size"): "chunk_size",
+    ("chunking", "chunk_overlap"): "chunk_overlap",
+    ("search", "top_k"): "search_top_k",
+    ("ui", "language"): "language",
 }
 
-_DEFAULTS: dict[str, Any] = {
-    "data_dir": DEFAULT_DATA_DIR,
-    "ollama_url": "http://localhost:11434",
-    "embedding_model": "nomic-embed-text",
-    "chat_model": "llama3.2",
-    "chunk_size": 512,
-    "chunk_overlap": 50,
-    "search_top_k": 10,
-    "vision_model": "llava",
-}
+_DEFAULT_CONFIG = f"""\
+# Kessel configuration
+# Uncomment a line to override the default.
+
+# data_dir = "~/.kessel/data"
+
+[ollama]
+# ollama_url = "{DEFAULT_OLLAMA_URL}"
+# embedding_model = "{DEFAULT_EMBEDDING_MODEL}"
+# chat_model = "{DEFAULT_CHAT_MODEL}"
+# vision_model = "{DEFAULT_VISION_MODEL}"
+
+[chunking]
+# chunk_size = 800
+# chunk_overlap = 100
+
+[search]
+# top_k = 10
+
+[ui]
+# language = "en"
+"""
 
 
 class Settings(BaseSettings):
-    """Anwendungskonfiguration mit sinnvollen Defaults."""
+    """Application settings."""
 
-    model_config = SettingsConfigDict(
-        env_prefix="KESSEL_",
-        extra="ignore",
-    )
+    model_config = SettingsConfigDict(env_prefix="KESSEL_", extra="ignore")
 
-    # Pfade
     data_dir: Path = DEFAULT_DATA_DIR
 
-    def model_post_init(self, __context: Any) -> None:
-        """Expand ~ in data_dir after pydantic has built the object."""
-        self.data_dir = Path(str(self.data_dir)).expanduser()
+    ollama_url: str = DEFAULT_OLLAMA_URL
+    embedding_model: str = DEFAULT_EMBEDDING_MODEL
+    chat_model: str = DEFAULT_CHAT_MODEL
+    vision_model: str = DEFAULT_VISION_MODEL
 
-    # Ollama
-    ollama_url: str = "http://localhost:11434"
-    embedding_model: str = "nomic-embed-text"
-    chat_model: str = "llama3.2"
-    vision_model: str = "llava"
+    chunk_size: int = 800
+    chunk_overlap: int = 100
 
-    # Chunking
-    chunk_size: int = 512
-    chunk_overlap: int = 50
-
-    # Suche
     search_top_k: int = 10
+
+    language: str = ""
+
+    def model_post_init(self, __context: Any) -> None:
+        """Expand ~ and fall back to the system language."""
+        self.data_dir = Path(str(self.data_dir)).expanduser()
+        if not self.language:
+            self.language = system_language()
 
     @property
     def chroma_dir(self) -> Path:
-        """Pfad zum ChromaDB-Datenverzeichnis."""
+        """Directory of the ChromaDB vector store."""
         return self.data_dir / "chroma"
 
     @property
-    def blobs_dir(self) -> Path:
-        """Pfad zum Blob-Speicher für Originalinhalten."""
-        return self.data_dir / "blobs"
-
-    @property
     def config_path(self) -> Path:
-        """Pfad zur zentralen config.toml."""
+        """Path of the central config.toml."""
         return DEFAULT_CONFIG_PATH
 
     def ensure_dirs(self) -> None:
-        """Erstellt benötigte Verzeichnisse, falls sie fehlen."""
+        """Create the data directories, readable by the current user only."""
         self.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.chroma_dir.mkdir(parents=True, exist_ok=True)
-        self.blobs_dir.mkdir(parents=True, exist_ok=True)
-        # Harden already-existing directories as well (Unix-only).
         with contextlib.suppress(OSError):
             self.data_dir.chmod(0o700)
 
@@ -97,108 +111,86 @@ def _escape_toml_string(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r")
 
 
-def _write_default_config(path: Path) -> None:
-    """Schreibt eine Standard-config.toml, falls keine existiert."""
+def _write_private(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with contextlib.suppress(OSError):
         path.parent.chmod(0o700)
-    content = (
-        "# Kessel configuration\n"
-        "# This file lives in ~/.kessel/config.toml\n\n"
-        f'data_dir = "{DEFAULT_DATA_DIR}"\n\n'
-        "[ollama]\n"
-        'ollama_url = "http://localhost:11434"\n'
-        'embedding_model = "nomic-embed-text"\n'
-        'chat_model = "llama3.2"\n'
-        'vision_model = "llava"\n\n'
-        "[chunking]\n"
-        "chunk_size = 512\n"
-        "chunk_overlap = 50\n\n"
-        "[search]\n"
-        "top_k = 10\n\n"
-        "[ui]\n"
-        'language = "en"\n'
-    )
     path.write_text(content, encoding="utf-8")
 
 
-def _flatten_config(config: dict[str, Any], prefix: str = "") -> dict[str, Any]:
-    """Flatten nested config dicts (e.g. [ollama] -> ollama_url)."""
-    flat: dict[str, Any] = {}
-    for key, value in config.items():
-        full_key = f"{prefix}{key}" if not prefix else f"{prefix}_{key}"
-        if isinstance(value, dict):
-            flat.update(_flatten_config(value, full_key))
-        else:
-            flat[full_key] = value
-    return flat
+def _read_config_file(path: Path) -> dict[str, Any]:
+    """Return the settings found in config.toml; a broken file never blocks startup."""
+    try:
+        with path.open("rb") as handle:
+            raw = tomllib.load(handle)
+    except FileNotFoundError:
+        return {}
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        print(f"Kessel: ignoring unreadable {path}: {exc}", file=sys.stderr)
+        return {}
+
+    values: dict[str, Any] = {}
+    for (section, key), field in _FILE_KEYS.items():
+        table = raw if section is None else raw.get(section)
+        if isinstance(table, dict) and key in table:
+            values[field] = table[key]
+    return values
 
 
-def load_config() -> str | None:
-    """Load ~/.kessel/config.toml values into environment variables.
-
-    Returns the configured UI language (default: "en").
-    """
+def load_settings() -> Settings:
+    """Build settings from defaults, config.toml and the environment."""
     if not DEFAULT_CONFIG_PATH.exists():
-        _write_default_config(DEFAULT_CONFIG_PATH)
+        with contextlib.suppress(OSError):
+            _write_private(DEFAULT_CONFIG_PATH, _DEFAULT_CONFIG)
 
-    with DEFAULT_CONFIG_PATH.open("rb") as f:
-        config = tomllib.load(f)
-
-    flat = _flatten_config(config)
-    for py_key, env_key in _ENV_KEY_MAP.items():
-        value = flat.get(py_key)
-        if value is not None:
-            if py_key == "data_dir":
-                value = str(Path(str(value)).expanduser())
-            os.environ[env_key] = str(value)
-
-    language = flat.get("ui_language", "en")
-    if language:
-        set_language(str(language))
-    return str(language) if language else "en"
+    file_values = {
+        field: value
+        for field, value in _read_config_file(DEFAULT_CONFIG_PATH).items()
+        if f"KESSEL_{field.upper()}" not in os.environ
+    }
+    try:
+        return Settings(**file_values)
+    except ValidationError as exc:
+        print(f"Kessel: ignoring invalid values in {DEFAULT_CONFIG_PATH}: {exc}", file=sys.stderr)
+        return Settings()
 
 
-def save_config(settings: Settings, language: str = "en") -> None:
-    """Persist current settings to ~/.kessel/config.toml."""
-    DEFAULT_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with contextlib.suppress(OSError):
-        DEFAULT_CONFIG_PATH.parent.chmod(0o700)
-    data_dir = str(Path(str(settings.data_dir)).expanduser())
-    lines = [
-        "# Kessel configuration\n",
-        f'data_dir = "{_escape_toml_string(data_dir)}"\n\n',
-        "[ollama]\n",
-        f'ollama_url = "{_escape_toml_string(settings.ollama_url)}"\n',
-        f'embedding_model = "{_escape_toml_string(settings.embedding_model)}"\n',
-        f'chat_model = "{_escape_toml_string(settings.chat_model)}"\n',
-        f'vision_model = "{_escape_toml_string(settings.vision_model)}"\n\n',
-        "[chunking]\n",
-        f"chunk_size = {settings.chunk_size}\n",
-        f"chunk_overlap = {settings.chunk_overlap}\n\n",
-        "[search]\n",
-        f"top_k = {settings.search_top_k}\n\n",
-        "[ui]\n",
-        f'language = "{_escape_toml_string(language)}"\n',
-    ]
-    DEFAULT_CONFIG_PATH.write_text("".join(lines), encoding="utf-8")
+def save_config(settings: Settings) -> None:
+    """Persist the given settings to config.toml."""
+    text = _escape_toml_string
+    _write_private(
+        DEFAULT_CONFIG_PATH,
+        "# Kessel configuration\n"
+        f'data_dir = "{text(str(settings.data_dir))}"\n\n'
+        "[ollama]\n"
+        f'ollama_url = "{text(settings.ollama_url)}"\n'
+        f'embedding_model = "{text(settings.embedding_model)}"\n'
+        f'chat_model = "{text(settings.chat_model)}"\n'
+        f'vision_model = "{text(settings.vision_model)}"\n\n'
+        "[chunking]\n"
+        f"chunk_size = {settings.chunk_size}\n"
+        f"chunk_overlap = {settings.chunk_overlap}\n\n"
+        "[search]\n"
+        f"top_k = {settings.search_top_k}\n\n"
+        "[ui]\n"
+        f'language = "{text(settings.language)}"\n',
+    )
 
 
-# Globale, lazy Initialisierung der Settings
 _settings: Settings | None = None
 
 
 def get_settings() -> Settings:
-    """Liefert die Anwendungskonfiguration."""
+    """Return the lazily loaded application settings."""
     global _settings
     if _settings is None:
-        load_config()
-        _settings = Settings()
+        _settings = load_settings()
         _settings.ensure_dirs()
+        set_language(_settings.language)
     return _settings
 
 
 def reset_settings() -> None:
-    """Setzt die Settings zurück (nützlich für Tests)."""
+    """Drop the cached settings so the next access reloads them."""
     global _settings
     _settings = None

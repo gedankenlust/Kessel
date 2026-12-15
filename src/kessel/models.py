@@ -1,32 +1,23 @@
-"""Datenmodelle für Kessel."""
+"""Data models for Kessel."""
 
-from datetime import datetime
-from hashlib import sha256
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field
 
 
 class DocumentChunk(BaseModel):
-    """Ein Chunk eines Dokuments mit Metadaten."""
+    """One section of a stored document."""
 
-    id: str = Field(description="Einzigartige ID aus Quelle + Chunk-Index")
-    source: str = Field(description="Ursprüngliche Quelle, z. B. Dateipfad oder 'cli'")
-    content: str = Field(description="Rohtext des Chunks")
-    index: int = Field(description="Position des Chunks im Dokument")
-    bucket: str | None = Field(default=None, description="Automatisch zugewiesener Bucket")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-
-    def compute_hash(self) -> str:
-        """Berechnet einen Hash über Quelle, Index und Inhalt."""
-        data = f"{self.source}:{self.index}:{self.content}".encode()
-        return sha256(data).hexdigest()
+    id: str = Field(description="Stable ID derived from source, index and content")
+    source: str = Field(description="File path, URL or note identifier")
+    content: str = Field(description="Raw text of the chunk")
+    index: int = Field(description="Position of the chunk within its document")
+    bucket: str | None = Field(default=None, description="Automatically assigned topic")
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class SearchResult(BaseModel):
-    """Ergebnis einer Suche."""
+    """A ranked search hit."""
 
     chunk: DocumentChunk
-    distance: float = Field(description="Abstand zum Query-Embedding (kleiner = ähnlicher)")
-    score: float = Field(
-        default=0.0, description="Kombinierter Relevanz-Score (0-1, höher ist besser)"
-    )
+    score: float = Field(default=0.0, description="Relevance from 0 to 1, higher is better")

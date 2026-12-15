@@ -1,8 +1,10 @@
-"""Persistenter Chat-Verlauf für Kessel."""
+"""Persistent chat history for Kessel."""
 
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from kessel.config import get_settings
 
@@ -36,43 +38,48 @@ def _init_connection(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
-def add_message(role: str, content: str, session_id: str = "default") -> None:
-    """Fügt eine Nachricht zum Verlauf hinzu."""
-    with sqlite3.connect(_get_db_path()) as conn:
+@contextmanager
+def _connect() -> Iterator[sqlite3.Connection]:
+    """Open the history database, commit on success and always close it."""
+    conn = sqlite3.connect(_get_db_path())
+    try:
         _init_connection(conn)
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
+def add_message(role: str, content: str, session_id: str = "default") -> None:
+    """Append a message to the history."""
+    with _connect() as conn:
         conn.execute(
             "INSERT INTO messages (session_id, role, content) VALUES (?, ?, ?)",
             (session_id, role, content),
         )
-        conn.commit()
 
 
 def get_messages(session_id: str = "default", limit: int | None = None) -> list[dict[str, str]]:
-    """Liest Nachrichten einer Session chronologisch, optional begrenzt."""
-    with sqlite3.connect(_get_db_path()) as conn:
-        _init_connection(conn)
+    """Return messages in chronological order; ``limit`` keeps the most recent ones."""
+    with _connect() as conn:
         conn.row_factory = sqlite3.Row
-        sql = "SELECT role, content, created_at FROM messages WHERE session_id = ? ORDER BY id ASC"
-        params: tuple[str, int] | tuple[str] = (session_id,)
-        if limit:
-            sql += " LIMIT ?"
-            params = (session_id, limit)
-        rows = conn.execute(sql, params).fetchall()
-        return [dict(row) for row in rows]
+        rows = conn.execute(
+            "SELECT role, content, created_at FROM messages WHERE session_id = ? "
+            "ORDER BY id DESC LIMIT ?",
+            (session_id, -1 if limit is None else limit),
+        ).fetchall()
+        return [dict(row) for row in reversed(rows)]
 
 
 def clear_history(session_id: str = "default") -> None:
-    """Löscht den Verlauf einer Session."""
-    with sqlite3.connect(_get_db_path()) as conn:
-        _init_connection(conn)
+    """Delete the history of a session."""
+    with _connect() as conn:
         conn.execute("DELETE FROM messages WHERE session_id = ?", (session_id,))
-        conn.commit()
 
 
 def get_sessions() -> list[str]:
-    """Gibt alle vorhandenen Session-IDs zurück."""
-    with sqlite3.connect(_get_db_path()) as conn:
-        _init_connection(conn)
+    """Return all known session IDs."""
+    with _connect() as conn:
         rows = conn.execute(
             "SELECT DISTINCT session_id FROM messages ORDER BY session_id"
         ).fetchall()

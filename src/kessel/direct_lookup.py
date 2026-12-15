@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from kessel.evidence import EvidenceRef, display_source_name
 from kessel.i18n import t
 from kessel.models import DocumentChunk
+from kessel.stopwords import STOPWORDS
 from kessel.store import DocumentStore
 
 _CONTINUATION_RE = re.compile(
@@ -39,33 +40,6 @@ _PASSAGE_PATTERNS = (
         flags=re.IGNORECASE,
     ),
 )
-_STOP_WORDS = {
-    "der",
-    "die",
-    "das",
-    "den",
-    "dem",
-    "des",
-    "ein",
-    "eine",
-    "einen",
-    "einem",
-    "einer",
-    "und",
-    "oder",
-    "von",
-    "im",
-    "in",
-    "zu",
-    "über",
-    "the",
-    "a",
-    "an",
-    "and",
-    "or",
-    "of",
-    "about",
-}
 _MAX_DIRECT_MATCHES = 5
 _MAX_EXCERPT_CHARS = 760
 
@@ -240,11 +214,7 @@ def _find_quote_continuation(prefix: str, store: DocumentStore) -> DirectAnswer 
 
 
 def _topic_terms(topic: str) -> list[str]:
-    return [
-        word
-        for word in _normalized(topic).split()
-        if len(word) >= 3 and word not in _STOP_WORDS
-    ]
+    return [word for word in _normalized(topic).split() if len(word) >= 3 and word not in STOPWORDS]
 
 
 def _chunk_topic_match(chunk: DocumentChunk, topic: str, terms: list[str]) -> int | None:
