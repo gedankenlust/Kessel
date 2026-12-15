@@ -36,6 +36,8 @@ app rebuilds the search index once on its first start, on the command line `kess
 - Refining topics failed with most embedding models.
 - A note or link was lost if saving it failed.
 - Re-importing a file that no longer exists deleted the stored version.
+- An import right after the start could fail because several tasks opened the database at once.
+- Reading while the search index was being replaced could break the rebuild.
 - Web imports requested a redirect target before checking whether it was a private address.
 - The command line printed internal markers below chat answers.
 - The app could crash when a background task finished.
