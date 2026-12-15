@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from itertools import islice
 from typing import Any, TypeVar
@@ -22,6 +23,11 @@ _SIGNATURE_KEY = "embedding_signature"
 _BATCH_SIZE = 1000
 
 _T = TypeVar("_T")
+
+# Chroma registers a new connection before it is usable, and the desktop app opens the store
+# from several threads at once. The lock also keeps readers from recreating the collection
+# while a rebuild swaps it.
+_open_lock = threading.RLock()
 
 
 def _batched(items: Iterable[_T]) -> Iterator[list[_T]]:
@@ -72,20 +78,22 @@ class DocumentStore:
     @property
     def client(self) -> Any:
         """The Chroma client."""
-        if self._client is None:
-            self._client = chromadb.PersistentClient(
-                path=str(self.settings.chroma_dir),
-                settings=ChromaSettings(anonymized_telemetry=False),
-            )
-        return self._client
+        with _open_lock:
+            if self._client is None:
+                self._client = chromadb.PersistentClient(
+                    path=str(self.settings.chroma_dir),
+                    settings=ChromaSettings(anonymized_telemetry=False),
+                )
+            return self._client
 
     @property
     def collection(self) -> Collection:
         """The collection holding all chunks."""
-        if self._collection is None:
-            self._recover_interrupted_rebuild()
-            self._collection = self._create_collection(DEFAULT_COLLECTION_NAME)
-        return self._collection
+        with _open_lock:
+            if self._collection is None:
+                self._recover_interrupted_rebuild()
+                self._collection = self._create_collection(DEFAULT_COLLECTION_NAME)
+            return self._collection
 
     def _create_collection(self, name: str) -> Collection:
         collection: Collection = self.client.get_or_create_collection(
@@ -133,9 +141,10 @@ class DocumentStore:
         rebuilt = self._create_collection(_REBUILD_COLLECTION_NAME)
         _write(rebuilt, chunks, vectors)
 
-        self.client.delete_collection(DEFAULT_COLLECTION_NAME)
-        rebuilt.modify(name=DEFAULT_COLLECTION_NAME)
-        self._collection = None
+        with _open_lock:
+            self.client.delete_collection(DEFAULT_COLLECTION_NAME)
+            rebuilt.modify(name=DEFAULT_COLLECTION_NAME)
+            self._collection = None
         self.search_index.reset()
         self.search_index.add(chunks)
         self.search_index.set_meta(_SIGNATURE_KEY, signature)

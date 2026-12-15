@@ -1,7 +1,13 @@
 """Tests for the vector store and the keyword index."""
 
-import pytest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Barrier, Event, Thread
 
+import pytest
+from chromadb.api.models.Collection import Collection
+
+from kessel.config import Settings
 from kessel.ingest import chunk_text, ingest_text
 from kessel.models import DocumentChunk
 from kessel.search import search
@@ -121,3 +127,47 @@ def test_rebuild_removes_fragments_of_old_versions(store: DocumentStore) -> None
     )
     store.rebuild(embedder.embed_documents, embedder.signature, lambda c, _v: ["x"] * len(c))
     assert store.count() == len(good)
+
+
+def test_threads_can_open_the_store_at_the_same_time(tmp_path: Path) -> None:
+    threads = 6
+    for attempt in range(20):
+        settings = Settings(data_dir=tmp_path / str(attempt))
+        barrier = Barrier(threads)
+
+        def count(_: int, settings: Settings = settings, barrier: Barrier = barrier) -> int:
+            barrier.wait()
+            return DocumentStore(settings).count()
+
+        with ThreadPoolExecutor(threads) as pool:
+            assert list(pool.map(count, range(threads))) == [0] * threads
+
+
+def test_opening_the_store_during_a_rebuild_does_not_break_it(
+    filled: DocumentStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader = DocumentStore()
+    checked, dropped = Event(), Event()
+    create_collection = reader._create_collection
+    delete_collection = filled.client.delete_collection
+
+    def create_late(name: str) -> Collection:
+        # The reader has seen the old collection and is about to open it.
+        checked.set()
+        dropped.wait(timeout=0.5)
+        return create_collection(name)
+
+    def delete(name: str) -> None:
+        delete_collection(name)
+        dropped.set()
+        thread.join(timeout=0.5)
+
+    monkeypatch.setattr(reader, "_create_collection", create_late)
+    monkeypatch.setattr(filled.client, "delete_collection", delete)
+    thread = Thread(target=lambda: reader.collection)
+    thread.start()
+    assert checked.wait(timeout=5)
+    embedder = FakeEmbedder("other")
+    filled.rebuild(embedder.embed_documents, embedder.signature, lambda c, _v: ["x"] * len(c))
+    thread.join()
+    assert DocumentStore().count() == 3
