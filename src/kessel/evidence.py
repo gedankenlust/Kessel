@@ -7,15 +7,13 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 _EVIDENCE_RE = re.compile(r"\[Kessel-Evidence:([A-Za-z0-9_-]+)\]")
 _NO_EVIDENCE_RE = re.compile(r"\[Kessel-No-Evidence:([A-Za-z0-9_-]+)\]")
 _GENERAL_RE = re.compile(r"\[Kessel-General-Knowledge\]")
 _INVENTORY_RE = re.compile(r"\[Kessel-Inventory\]")
-_LEGACY_SOURCE_RE = re.compile(
-    r"\[?(?:Quelle|Source):\s*([^\]\n,]+)\]?", flags=re.IGNORECASE
-)
+_LEGACY_SOURCE_RE = re.compile(r"\[?(?:Quelle|Source):\s*([^\]\n,]+)\]?", flags=re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -44,9 +42,11 @@ def _decode(value: str) -> dict[str, object] | None:
 
 def evidence_marker(ref: EvidenceRef) -> str:
     """Serialize an evidence reference without exposing it as visible chat copy."""
-    return "[Kessel-Evidence:" + _encode(
-        {"source": ref.source, "index": ref.index, "chunk_id": ref.chunk_id}
-    ) + "]"
+    return (
+        "[Kessel-Evidence:"
+        + _encode({"source": ref.source, "index": ref.index, "chunk_id": ref.chunk_id})
+        + "]"
+    )
 
 
 def no_evidence_marker(question: str) -> str:
@@ -75,7 +75,11 @@ def parse_evidence(text: str) -> list[EvidenceRef]:
         source = payload.get("source")
         index = payload.get("index")
         chunk_id = payload.get("chunk_id")
-        if not isinstance(source, str) or not isinstance(index, int) or not isinstance(chunk_id, str):
+        if (
+            not isinstance(source, str)
+            or not isinstance(index, int)
+            or not isinstance(chunk_id, str)
+        ):
             continue
         key = (source, index, chunk_id)
         if key not in seen:
@@ -123,7 +127,7 @@ def display_source_name(source: str) -> str:
     """Return a privacy-safe source label without a local path."""
     parsed = urlparse(source)
     if parsed.scheme in {"http", "https"}:
-        name = Path(parsed.path).name
-        return name or parsed.netloc
+        name = unquote(Path(parsed.path).name)
+        return f"{parsed.netloc} / {name}" if name else parsed.netloc
     name = Path(source).name
     return name or source

@@ -75,7 +75,7 @@ def test_quote_route_never_calls_embedding_search_or_ollama() -> None:
     with (
         patch("kessel.rag.get_settings") as settings_mock,
         patch("kessel.rag.search") as search_mock,
-        patch("kessel.rag.ollama.Client") as client_mock,
+        patch("kessel.rag.ask") as ask_mock,
         patch("kessel.rag.add_message"),
     ):
         streamer = chat_stream(
@@ -89,8 +89,8 @@ def test_quote_route_never_calls_embedding_search_or_ollama() -> None:
     assert parse_evidence(streamer.full_answer)
     settings_mock.assert_not_called()
     search_mock.assert_not_called()
-    client_mock.assert_not_called()
-    embedder.embed.assert_not_called()
+    ask_mock.assert_not_called()
+    embedder.embed_query.assert_not_called()
 
 
 def test_all_times_is_not_misread_as_list_request() -> None:

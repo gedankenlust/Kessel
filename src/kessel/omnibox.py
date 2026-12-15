@@ -16,7 +16,7 @@ from kessel.ingest import is_url
 
 
 class OmniboxDialog(QDialog):
-    """A single input that guesses intent: URL -> import, question -> chat, else search."""
+    """One input for everything: a URL is imported, a question asked, anything else searched."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -71,5 +71,5 @@ class OmniboxDialog(QDialog):
         self.accept()
 
     def action(self) -> tuple[str, str] | None:
-        """Returns the chosen action and payload after the dialog is accepted."""
+        """Return the chosen action and payload after the dialog is accepted."""
         return self._action

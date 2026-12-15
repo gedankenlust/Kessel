@@ -1,9 +1,9 @@
-"""Kessel design system v2.1 — Editorial Warm (Creme-Papier, Terracotta, Fraunces).
+"""Kessel design system v2.1 — Editorial Warm (cream paper, terracotta, Fraunces).
 
 Source of truth: design-system/tokens.json + design-system/DESIGN.md.
-Ein Akzent (#C05A2E / Dark #E08A5C), warme Neutrals, Radien 8–12 px,
-Haarlinien statt Schatten, keine Gradients. Schriften: Fraunces (Headings)
-+ Archivo (Funktionales), beide gebündelt. Signature: der Kessel köchelt.
+One accent (#C05A2E, dark #E08A5C), warm neutrals, radii of 8 to 12 px, hairlines instead
+of shadows, no gradients. Fonts: Fraunces for headings and Archivo for everything
+functional, both bundled. Signature element: the pot simmers.
 """
 
 from __future__ import annotations
@@ -12,26 +12,24 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtGui import QColor, QFont, QFontDatabase
-from PySide6.QtWidgets import QGraphicsDropShadowEffect, QWidget
+from PySide6.QtGui import QFont, QFontDatabase
+from PySide6.QtWidgets import QWidget
 
 FONT_FAMILY = "Archivo"
 SERIF_FAMILY = "Fraunces"
-# QSS-Stacks: gebündelte Fonts zuerst, sauberer System-Fallback falls Dateien fehlen.
+# Bundled fonts first, with a system fallback in case the files are missing.
 FAMILY_STACK = '"Archivo", "Helvetica Neue", Arial, sans-serif'
 SERIF_STACK = '"Fraunces", Georgia, serif'
 
-# Letterspacing-Mapping (Qt) laut DESIGN.md §5 — nur Archivo-Labels/Buttons.
-TRACK_HEADLINE = 98  # −0,02 em (nur Sans-Headlines; Fraunces ohne Tracking)
-TRACK_SECTION = 99
-TRACK_LABEL = 109  # +0,09 em → PercentageSpacing 109
+# Letter spacing of uppercase labels and buttons in percent (+0.09 em).
+TRACK_LABEL = 109
 
-# Aktiv-Zustand auf der Sidebar (immer Tinte → immer der Dark-Akzent).
+# The sidebar is dark in both themes, so its active state always uses the dark accent.
 RAIL_ACTIVE = "#E08A5C"
 
 
 def _shade(hex_color: str, factor: float) -> str:
-    """Dunkelt (<1) oder hellt (>1) einen #RRGGBB-Wert deterministisch ab."""
+    """Darken (< 1) or lighten (> 1) a #RRGGBB color."""
     h = hex_color.lstrip("#")
     channels = [min(255, max(0, round(int(h[i : i + 2], 16) * factor))) for i in (0, 2, 4)]
     return "#{:02X}{:02X}{:02X}".format(*channels)
@@ -39,40 +37,34 @@ def _shade(hex_color: str, factor: float) -> str:
 
 def _base_light() -> dict[str, str]:
     return {
-        # Flächen — warmes Creme-Papier
+        # Surfaces
         "bg": "#F7F2EB",
         "surface": "#FFFDF9",
         "tonal": "#F0E8DC",
         "tonalHover": "#E8DDCE",
-        "surfaceHover": "#F0E8DC",  # Alias (alt) → tonal
         # Text
         "text": "#221A14",
         "textMuted": "#6E5F52",
         "textSubtle": "#A08E7E",
-        # Linien
+        # Lines
         "hairline": "#E5DACB",
-        "border": "#E5DACB",  # Alias (alt) → hairline
-        # Akzent Terracotta
+        # Terracotta accent
         "accent": "#C05A2E",
         "accentHover": "#A64A24",
-        "primary": "#C05A2E",  # Alias (alt) → accent
-        "primaryHover": "#A64A24",  # Alias (alt) → accentHover
         "accentFill": "#A64A24",
         "accentFillHover": "#8F3E1E",
         "onAccent": "#FFFFFF",
         "accentTint": "#F5E2D6",
-        "borderFocus": "#C05A2E",  # Alias (alt) → accent
-        # Semantik (nur Status, warm-gedeckt)
+        # Status only
         "success": "#5A7A4A",
         "successTint": "#E6EBDF",
         "error": "#B3402F",
         "errorHover": _shade("#B3402F", 0.85),
         "errorTint": "#F5E4E0",
-        # Sidebar (immer warme Tinte, identisch in beiden Themes)
+        # Sidebar, identical in both themes
         "rail": "#1C1410",
         "railText": "#F7F0E8",
         "railIcon": "#CBBCAF",
-        "overlayShadow": "rgba(34,26,20,0.12)",
     }
 
 
@@ -82,21 +74,16 @@ def _base_dark() -> dict[str, str]:
         "surface": "#201914",
         "tonal": "#2A211A",
         "tonalHover": "#332920",
-        "surfaceHover": "#2A211A",
         "text": "#F5EDE4",
         "textMuted": "#C4B5A6",
         "textSubtle": "#8E7F70",
         "hairline": "#3A2C21",
-        "border": "#3A2C21",
         "accent": "#E08A5C",
         "accentHover": "#EBA077",
-        "primary": "#E08A5C",
-        "primaryHover": "#EBA077",
-        "accentFill": "#A64A24",  # bleibt dunkel (Kontrast auf Weiß)
-        "accentFillHover": "#C05A2E",  # Hover hellt auf
+        "accentFill": "#A64A24",  # Stays dark for contrast with white text
+        "accentFillHover": "#C05A2E",
         "onAccent": "#FFFFFF",
         "accentTint": "#3A2418",
-        "borderFocus": "#E08A5C",
         "success": "#8FA876",
         "successTint": "#232A1B",
         "error": "#D06048",
@@ -105,7 +92,6 @@ def _base_dark() -> dict[str, str]:
         "rail": "#1C1410",
         "railText": "#F7F0E8",
         "railIcon": "#CBBCAF",
-        "overlayShadow": "rgba(0,0,0,0.45)",
     }
 
 
@@ -128,8 +114,9 @@ _FONT_FILES = (
 
 
 def _font_candidates() -> list[Path]:
-    """Mögliche Font-Verzeichnisse: Dev-Checkout und PyInstaller-Varianten."""
-    candidates = [Path(__file__).resolve().parents[2] / "assets" / "fonts"]
+    """Possible font folders: installed package, source checkout and app bundle."""
+    package = Path(__file__).resolve().parent
+    candidates = [package / "fonts", package.parents[1] / "assets" / "fonts"]
     if getattr(sys, "frozen", False):
         meipass = Path(sys._MEIPASS)  # type: ignore[attr-defined]
         candidates += [
@@ -141,7 +128,7 @@ def _font_candidates() -> list[Path]:
 
 
 def fonts_dir() -> Path:
-    """Erstes existierendes Font-Verzeichnis (Dev wie Bundle)."""
+    """Return the first font folder that exists."""
     for candidate in _font_candidates():
         if candidate.is_dir():
             return candidate
@@ -149,7 +136,7 @@ def fonts_dir() -> Path:
 
 
 def register_fonts() -> bool:
-    """Registriert die gebündelten TTFs (Archivo + Fraunces). True, wenn ≥1 klappt."""
+    """Register the bundled fonts; return whether at least one was loaded."""
     debug = os.environ.get("KESSEL_FONT_DEBUG") == "1"
     registered = 0
     for name in _FONT_FILES:
@@ -157,12 +144,12 @@ def register_fonts() -> bool:
         ok = path.exists() and QFontDatabase.addApplicationFont(str(path)) >= 0
         registered += 1 if ok else 0
         if debug:
-            print(f"[fonts] {'OK ' if ok else 'FEHLT'} {path}", file=sys.stderr)
+            print(f"[fonts] {'OK ' if ok else 'MISSING'} {path}", file=sys.stderr)
     return registered > 0
 
 
 def app_font() -> QFont:
-    """App-Font: Archivo mit System-Fallback (Fallback nur, wenn Dateien fehlen)."""
+    """Return the base font of the app."""
     font = QFont()
     if sys.platform == "darwin":
         font.setFamilies(
@@ -176,43 +163,23 @@ def app_font() -> QFont:
 
 
 def set_tracking(widget: QWidget, percent: int) -> None:
-    """Letterspacing via QFont (QSS kann kein letter-spacing)."""
+    """Set letter spacing, which Qt style sheets do not support."""
     font = widget.font()
     font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, percent)
     widget.setFont(font)
 
 
 def set_tabular_nums(widget: QWidget) -> None:
-    """Tabellarische Ziffern für Zähler/Stats (OpenType tnum, Qt ≥ 6.7)."""
-    import contextlib
-
+    """Align digits in columns."""
     font = widget.font()
-    with contextlib.suppress(AttributeError, ValueError, TypeError):
-        font.setFeature(QFont.Tag("tnum"), 1)  # Älteres Qt: bleibt proportional.
+    font.setFeature(QFont.Tag("tnum"), 1)
     widget.setFont(font)
 
 
-def _parse_rgba(value: str) -> QColor:
-    """rgba(r,g,b,a)-String aus den Tokens → QColor."""
-    inner = value.strip().removeprefix("rgba(").removesuffix(")")
-    parts = [p.strip() for p in inner.split(",")]
-    r, g, b = (int(parts[i]) for i in range(3))
-    a = round(float(parts[3]) * 255)
-    return QColor(r, g, b, a)
-
-
-def add_overlay_shadow(widget: QWidget, dark: bool) -> None:
-    """Overlay-Schatten (Token overlayShadow) — NUR für Toasts/Dialogs/Popover."""
-    effect = QGraphicsDropShadowEffect(widget)
-    effect.setBlurRadius(24)
-    effect.setColor(_parse_rgba((DARK if dark else LIGHT)["overlayShadow"]))
-    effect.setOffset(0, 4)
-    widget.setGraphicsEffect(effect)
-
-
 def stylesheet(dark: bool) -> str:
-    """Komplettes App-Stylesheet nach design-system/DESIGN.md §5 (v2.1)."""
+    """Return the style sheet of the whole app, following DESIGN.md section 5."""
     c = DARK if dark else LIGHT
+    icons = (Path(__file__).resolve().parent / "icons").as_posix()
     return f"""
 * {{
     font-family: {FAMILY_STACK};
@@ -222,7 +189,7 @@ QWidget {{ background-color: transparent; color: {c["text"]}; }}
 
 KesselWindow #mainContent {{ background-color: {c["bg"]}; }}
 
-/* ---------- Sidebar — eine Spalte, immer warme Tinte (#1C1410) ---------- */
+/* ---------- Sidebar: dark in both themes ---------- */
 QFrame#sidebarFrame {{
     background-color: {c["rail"]};
     border: none;
@@ -248,6 +215,8 @@ QPushButton#navButton, QPushButton#navAction {{
     color: {c["railIcon"]};
     border: none;
     border-left: 2px solid transparent;
+    border-radius: 0px;
+    min-height: 44px;
     padding: 0px 16px;
     font-size: 13px;
     text-align: left;
@@ -264,7 +233,7 @@ QPushButton#navButton:checked {{
     font-weight: 600;
 }}
 
-/* ---------- Drop-Overlay ---------- */
+/* ---------- Drop overlay ---------- */
 KesselWindow #dropOverlay {{
     background-color: rgba(192, 90, 46, 0.08);
     border: 2px dashed {c["accent"]};
@@ -293,8 +262,8 @@ KesselWindow #headerPageSubtitle {{
     font-size: 13px;
 }}
 
-/* ---------- Cards — flach, Haarlinie, rund, kein Schatten ---------- */
-QFrame#card, QFrame#cardElevated, QFrame#metricCard, QFrame#resultCard, QFrame#topicCard {{
+/* ---------- Cards: flat with a hairline ---------- */
+QFrame#card, QFrame#resultCard, QFrame#topicCard {{
     background-color: {c["surface"]};
     border: 1px solid {c["hairline"]};
     border-radius: 12px;
@@ -305,22 +274,12 @@ QFrame#resultCard:hover, QFrame#topicCard:hover {{
 QFrame#resultCard:focus, QFrame#topicCard:focus {{
     border: 2px solid {c["accent"]};
 }}
-QFrame#chatHistoryEmpty {{
-    background-color: transparent;
-    border: none;
-}}
 
-/* ---------- Danger-Zone ---------- */
+/* ---------- Danger zone ---------- */
 QFrame#dangerCard {{
     background-color: {c["errorTint"]};
-    border: none;
-    border-left: 2px solid {c["error"]};
+    border: 1px solid {c["error"]};
     border-radius: 12px;
-}}
-QLabel#dangerTitle {{
-    color: {c["error"]};
-    font-size: 11px;
-    font-weight: 700;
 }}
 QPushButton#dangerButton {{
     background-color: {c["error"]};
@@ -338,30 +297,7 @@ QPushButton#dangerButton:focus {{
     border: 2px solid {c["text"]};
 }}
 
-/* ---------- Badges ---------- */
-QFrame#badge {{
-    background-color: {c["accentTint"]};
-    color: {c["accent"]};
-    border: none;
-    border-radius: 8px;
-    padding: 2px 8px;
-}}
-QFrame#badgeSecondary {{
-    background-color: {c["tonal"]};
-    color: {c["textMuted"]};
-    border: none;
-    border-radius: 8px;
-    padding: 2px 8px;
-}}
-QFrame#badgeAccent {{
-    background-color: {c["accentTint"]};
-    color: {c["accent"]};
-    border: none;
-    border-radius: 8px;
-    padding: 2px 8px;
-}}
-
-/* ---------- Toasts (echte Overlays: einziger Schatten) ---------- */
+/* ---------- Toasts ---------- */
 QFrame#toast {{
     background-color: {c["surface"]};
     border: 1px solid {c["hairline"]};
@@ -369,19 +305,27 @@ QFrame#toast {{
 }}
 QFrame#toastSuccess {{
     background-color: {c["successTint"]};
-    border: 1px solid {c["hairline"]};
-    border-left: 2px solid {c["success"]};
+    border: 1px solid {c["success"]};
     border-radius: 12px;
 }}
 QFrame#toastError {{
     background-color: {c["errorTint"]};
-    border: 1px solid {c["hairline"]};
-    border-left: 2px solid {c["error"]};
+    border: 1px solid {c["error"]};
     border-radius: 12px;
 }}
 QLabel#toastText {{ color: {c["text"]}; font-size: 13px; font-weight: 600; }}
 QLabel#toastTextSuccess {{ color: {c["success"]}; font-size: 13px; font-weight: 600; }}
 QLabel#toastTextError {{ color: {c["error"]}; font-size: 13px; font-weight: 600; }}
+
+QPushButton#toastClose {{
+    background-color: transparent;
+    color: {c["textMuted"]};
+    border: none;
+    min-height: 0px;
+    padding: 0px;
+    font-size: 16px;
+}}
+QPushButton#toastClose:hover {{ color: {c["text"]}; }}
 
 /* ---------- Buttons ---------- */
 QPushButton {{
@@ -389,6 +333,7 @@ QPushButton {{
     color: {c["onAccent"]};
     border: 2px solid transparent;
     border-radius: 10px;
+    min-height: 18px;
     padding: 10px 20px;
     font-weight: 700;
     font-size: 12px;
@@ -445,13 +390,13 @@ QPushButton#expandToggle {{
 }}
 QPushButton#expandToggle:hover {{ color: {c["accentHover"]}; }}
 
-/* ---------- Inputs — filled tonal, Fokus = Akzent-Rahmen ---------- */
+/* ---------- Inputs: tonal fill, accent border on focus ---------- */
 QLineEdit, QTextEdit, QSpinBox, QComboBox {{
     background-color: {c["tonal"]};
     border: 1px solid transparent;
     border-radius: 10px;
     padding: 10px 12px;
-    min-height: 34px;
+    min-height: 20px;
     color: {c["text"]};
     font-size: 14px;
     selection-background-color: {c["accent"]};
@@ -470,7 +415,7 @@ QFrame#composerFrame {{
 QTextEdit#chatComposerInput {{
     background-color: transparent;
     border: 1px solid transparent;
-    min-height: 34px;
+    min-height: 20px;
 }}
 QTextEdit#chatComposerInput:focus {{
     background-color: {c["surface"]};
@@ -478,8 +423,16 @@ QTextEdit#chatComposerInput:focus {{
 }}
 QComboBox::drop-down {{
     border: none;
-    width: 24px;
+    width: 32px;
 }}
+QComboBox::down-arrow {{ image: url("{icons}/chevron-down.svg"); width: 16px; height: 16px; }}
+QSpinBox::up-button, QSpinBox::down-button {{
+    background-color: transparent;
+    border: none;
+    width: 28px;
+}}
+QSpinBox::up-arrow {{ image: url("{icons}/chevron-up.svg"); width: 12px; height: 12px; }}
+QSpinBox::down-arrow {{ image: url("{icons}/chevron-down.svg"); width: 12px; height: 12px; }}
 QComboBox QAbstractItemView {{
     background-color: {c["surface"]};
     border: 1px solid {c["hairline"]};
@@ -490,7 +443,26 @@ QComboBox QAbstractItemView {{
 
 /* ---------- Labels ---------- */
 QLabel {{ color: {c["textMuted"]}; }}
-QLabel#hintLabel {{ color: {c["textSubtle"]}; font-size: 12px; }}
+QLabel#bodyLabel {{ color: {c["text"]}; font-size: 14px; }}
+QLabel#fieldLabel {{ color: {c["textMuted"]}; font-size: 13px; }}
+QLabel#errorLabel {{ color: {c["error"]}; font-size: 13px; }}
+QLabel#sectionTitle {{
+    color: {c["text"]};
+    font-family: {SERIF_STACK};
+    font-size: 20px;
+    font-weight: 600;
+}}
+QLabel#resultSource {{ color: {c["text"]}; font-size: 14px; font-weight: 600; }}
+QLabel#topicBadge {{
+    background-color: {c["tonal"]};
+    color: {c["textMuted"]};
+    border-radius: 8px;
+    padding: 2px 8px;
+    font-size: 12px;
+}}
+QFrame#relevanceTrack {{ background-color: {c["tonal"]}; border-radius: 2px; }}
+QFrame#relevanceFill {{ background-color: {c["accent"]}; border-radius: 2px; }}
+QLabel#hintLabel {{ color: {c["textMuted"]}; font-size: 12px; }}
 QLabel#statusLabel {{ color: {c["textMuted"]}; font-size: 13px; font-weight: 600; }}
 QLabel#emptyTitle {{
     color: {c["text"]};
@@ -499,8 +471,6 @@ QLabel#emptyTitle {{
     font-weight: 600;
 }}
 QLabel#emptySubtitle {{ color: {c["textMuted"]}; font-size: 14px; }}
-QLabel#metricValue {{ color: {c["text"]}; font-size: 30px; font-weight: 700; }}
-QLabel#metricLabel {{ color: {c["textSubtle"]}; font-size: 11px; font-weight: 600; }}
 QLabel#resultPreview {{ color: {c["textMuted"]}; font-size: 13px; }}
 QLabel#topicName {{
     color: {c["text"]};
@@ -515,9 +485,9 @@ QLabel#typingIndicator {{
     font-style: italic;
     font-size: 15px;
 }}
-QLabel#spinnerDot {{ background-color: {c["accent"]}; }}
+QLabel#spinnerDot {{ background-color: {c["accent"]}; border-radius: 4px; }}
 
-/* ---------- Chat-Bubbles (Preview: user = tonal, assistant = surface+Haarlinie) ---------- */
+/* ---------- Chat ---------- */
 QFrame#chatBubbleUser {{
     background-color: {c["tonal"]};
     border: none;
@@ -534,8 +504,9 @@ QLabel#sourceChip, QPushButton#sourceChip {{
     color: {c["accent"]};
     border: 1px solid transparent;
     border-radius: 8px;
-    padding: 2px 8px;
-    font-size: 11px;
+    min-height: 0px;
+    padding: 4px 8px;
+    font-size: 12px;
     font-weight: 600;
 }}
 QPushButton#sourceChip:hover {{ border-color: {c["accent"]}; }}
@@ -546,7 +517,7 @@ QLabel#knowledgeBadge {{
     border: 1px solid {c["hairline"]};
     border-radius: 8px;
     padding: 3px 8px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
 }}
 
@@ -581,12 +552,13 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0px; 
 
 QScrollArea {{ border: none; }}
 
-/* ---------- Tabs — Text-Tabs mit Akzent-Grundlinie ---------- */
+/* ---------- Tabs ---------- */
 QTabWidget::pane {{
     border: none;
     border-top: 1px solid {c["hairline"]};
     background-color: transparent;
 }}
+QTabWidget::tab-bar {{ alignment: left; }}
 QTabBar::tab {{
     background-color: transparent;
     color: {c["textMuted"]};
@@ -605,7 +577,7 @@ QTabBar::tab:hover:!selected {{
     color: {c["text"]};
 }}
 
-/* ---------- File Drop Zone ---------- */
+/* ---------- File drop zone ---------- */
 QFrame#fileDropZone {{
     border: 2px dashed {c["hairline"]};
     border-radius: 12px;
@@ -616,7 +588,7 @@ QFrame#fileDropZone:hover {{
     background-color: {c["tonal"]};
 }}
 
-/* ---------- Tooltips — Tinte ---------- */
+/* ---------- Tooltips ---------- */
 QToolTip {{
     background-color: {c["rail"]};
     color: {c["railText"]};

@@ -1,37 +1,21 @@
-"""Health checks for Ollama and required models."""
+"""Checks whether Ollama and the configured models are available."""
 
 from __future__ import annotations
 
-import ollama
-
 from kessel.config import get_settings
+from kessel.llm import list_models
 
 
-def _model_matches(required: str, available: set[str]) -> bool:
-    """True if a required model name is present, with or without a :tag suffix."""
-    if required in available:
-        return True
-    return any(a == required or a.startswith(f"{required}:") for a in available)
+def _is_installed(model: str, installed: list[str]) -> bool:
+    return model.removesuffix(":latest") in installed
 
 
-def check_ollama_health() -> tuple[bool, list[str], str | None]:
-    """Check whether Ollama is reachable and required models are present.
-
-    Returns:
-        A tuple of (healthy, missing_models, error_message).
-        * healthy is True when Ollama is reachable and all models exist.
-        * missing_models contains model names that are not installed.
-        * error_message describes a connection or API error, if any.
-    """
+def check_ollama_health() -> tuple[list[str], str | None]:
+    """Return the missing required models and a connection error, if any."""
     settings = get_settings()
-    required = {settings.embedding_model, settings.chat_model}
-
+    required = dict.fromkeys([settings.embedding_model, settings.chat_model])
     try:
-        client = ollama.Client(host=settings.ollama_url)
-        response = client.list()
+        installed = list_models()
     except Exception as exc:
-        return False, sorted(required), f"Could not reach Ollama at {settings.ollama_url}: {exc}"
-
-    available = {m.model for m in response.models if m.model}
-    missing = [m for m in required if not _model_matches(m, available)]
-    return not missing, sorted(missing), None
+        return [], str(exc)
+    return [model for model in required if not _is_installed(model, installed)], None
