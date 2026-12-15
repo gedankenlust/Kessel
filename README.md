@@ -1,219 +1,166 @@
 <div align="center">
-  <img src="assets/app_icons/macos-default.png" width="128" alt="Kessel logo in Terracotta">
+  <img src="assets/app_icons/macos-default.png" width="128" alt="Kessel logo">
   <h1>Kessel</h1>
-
   <p>
-    <b>A local knowledge pot with RAG. Throw in text, files, folders or web pages, and Kessel remembers everything, automatically sorts it into topic buckets and lets you search semantically or chat with it later.</b><br>
-    <i>Everything runs completely locally on your machine via Ollama.</i>
+    <b>A local knowledge pot. Throw in notes, files, folders and web pages, then search them by
+    meaning or ask questions and get answers with sources.</b>
   </p>
-
+  <p>Everything runs on your own computer with <a href="https://ollama.com">Ollama</a>.</p>
   <p>
-    <a href="https://github.com/gedankenlust/Kessel/releases"><img src="https://img.shields.io/badge/version-0.1.0%20Beta-blue.svg" alt="Version"></a>
-    <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg" alt="Python Version"></a>
-    <a href="https://ollama.com/"><img src="https://img.shields.io/badge/AI-Ollama-black.svg" alt="Ollama"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License"></a>
+    <a href="https://github.com/gedankenlust/Kessel/actions/workflows/ci.yml"><img src="https://github.com/gedankenlust/Kessel/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.0-A64A24.svg" alt="Version 0.2.0"></a>
+    <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%E2%80%933.13-A64A24.svg" alt="Python 3.11 to 3.13"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-A64A24.svg" alt="MIT license"></a>
   </p>
+  <img src="assets/readme-main.png" alt="Kessel answers questions from stored notes and lists its sources" width="860">
 </div>
 
-<br>
+## What it does
 
-<div align="center">
-  <img src="assets/readme-main.png" alt="Kessel Desktop App" width="800">
-</div>
+- **Answers with sources.** Kessel answers from your content only. A second pass checks every
+  answer against the cited sections. If your sources do not contain the answer, Kessel says so and
+  offers general knowledge as a separate, clearly marked step.
+- **Finds by meaning.** Searching for "error on the heating unit" finds the heat pump manual that
+  only mentions a fault code. Exact words count as well.
+- **Sorts itself.** New content joins a matching topic or starts a new one. The map shows which
+  topics are related.
+- **Reads what you have.** Text, Markdown, source code, PDF, Word, CSV, HTML, images and public web
+  pages, one by one or as whole folders.
+- **Works in a window or a terminal.** The desktop app and the command line share one library.
+- **English and German**, light and dark, with optional voice input.
 
-<br>
+<table>
+  <tr>
+    <td><img src="assets/readme-map.png" alt="Topic map with related topics close together"></td>
+    <td><img src="assets/readme-search.png" alt="Search results with topic and relevance"></td>
+  </tr>
+</table>
 
-> Source code and documentation are in English; the app UI can be switched between English and German.
+## Install
 
-## Features
-
-- **Desktop app** : Modern PySide6 UI with sections for Add, Search, Topics, Library, Chat and Settings.
-- **CLI** : All features are also available from the terminal.
-- **Semantic search** : Find content by meaning, not just keywords.
-- **Auto-buckets** : Kessel sorts your content into thematic buckets automatically.
-- **RAG chat** : Ask questions about your stored knowledge; answers include source citations.
-- **Chat history** : Conversations are persisted and available after restart.
-- **Dark mode** : Switch between light and dark themes.
-- **Multilingual** : UI in English or German.
-- **Many formats** : TXT, Markdown, code files, PDF, DOCX, CSV, URLs.
-- **Settings** : Language, models, chunk size and Ollama URL adjustable directly in the app.
-- **Clear data** : Reset all stored entries and chat history from Settings.
-- **Web import** : Throw web pages directly into the pot.
-- **Drag & drop** : Drag files and folders into the desktop app.
-- **Local & private** : Runs via [Ollama](https://ollama.com) on your machine. Your data never leaves your device.
-
-## Requirements
-
-- Python 3.11+
-- [Ollama](https://ollama.com/download) installed and running
-- Recommended models:
-  ```bash
-  ollama pull nomic-embed-text
-  ollama pull llama3.2
-  ```
-
-## Installation
+You need [Ollama](https://ollama.com/download) and [uv](https://docs.astral.sh/uv/). Kessel is
+developed on macOS. The automated tests also run on Linux, but the desktop app is not tested by
+hand there.
 
 ```bash
-# Clone the repository
-git clone https://github.com/gedankenlust/Kessel.git
-cd Kessel
-
-# Create environment and install dependencies
-uv sync --all-extras
-
-# Optional: activate the virtual environment
-source .venv/bin/activate
+ollama pull embeddinggemma
+ollama pull qwen3.5:4b
+uv tool install git+https://github.com/gedankenlust/Kessel
 ```
 
-## Quick start
-
-### Desktop app
+Then start the app:
 
 ```bash
 kessel desktop
 ```
 
-### CLI
+If a model is missing, Kessel offers to download it. Any other Ollama model works too; pick it in
+**Settings**.
+
+### Upgrading from 0.1
+
+Your library stays in place, but the search index has to be rebuilt once. The app does this on its
+first start; on the command line, run `kessel reindex`. A model saved in `~/.kessel/config.toml`
+stays selected, so switch to `embeddinggemma` in **Settings** for noticeably better search results.
+
+## Command line
 
 ```bash
-# Add text
-kessel add "RAG stands for Retrieval-Augmented Generation."
-
-# Import a file or folder
-kessel ingest document.pdf
-kessel ingest ./my-notes/
-
-# Import a web page
-kessel ingest https://example.com/article
-
-# Search semantically
-kessel search "What does RAG mean?"
-
-# Narrow search to a bucket
-kessel search "pets" --bucket cats
-
-# Show auto-detected buckets
-kessel buckets
-
-# Chat with your knowledge
-kessel chat "Explain RAG simply."
-
-# Show status
-kessel status
+kessel add "The spare key is with Anna."       # store a note
+kessel ingest ./notes                          # import a file, folder or web address
+kessel search "who has the key?"               # search by meaning and keywords
+kessel search "dough" --bucket baking-recipes  # search within a topic
+kessel chat "How long does the dough rest?"    # ask your sources
+kessel buckets                                 # list topics
+kessel refine-buckets                          # let the chat model improve topic names
+kessel status                                  # show models, counts and index state
 ```
+
+`kessel --help` lists all commands.
 
 ## Configuration
 
-Settings are stored centrally in `~/.kessel/config.toml`. You can edit the file by hand or change values in the app's **Settings** dialog. Environment variables (`KESSEL_*`) still work as an override.
+Change settings in the app or in `~/.kessel/config.toml`. Environment variables take precedence.
 
-| Variable | Description | Default |
+| `config.toml` | Environment variable | Default |
 |---|---|---|
-| `KESSEL_DATA_DIR` | Storage location for databases | `~/.kessel/data` |
-| `KESSEL_OLLAMA_URL` | Ollama URL | `http://localhost:11434` |
-| `KESSEL_EMBEDDING_MODEL` | Embedding model | `nomic-embed-text` |
-| `KESSEL_CHAT_MODEL` | Chat model | `llama3.2` |
-| `KESSEL_CHUNK_SIZE` | Max characters per chunk | `512` |
-| `KESSEL_CHUNK_OVERLAP` | Overlap between chunks | `50` |
-| `KESSEL_SEARCH_TOP_K` | Number of search results | `10` |
-| `KESSEL_LANGUAGE` | UI language (`en` or `de`) | `en` |
+| `data_dir` | `KESSEL_DATA_DIR` | `~/.kessel/data` |
+| `[ollama] ollama_url` | `KESSEL_OLLAMA_URL` | `http://localhost:11434` |
+| `[ollama] embedding_model` | `KESSEL_EMBEDDING_MODEL` | `embeddinggemma` |
+| `[ollama] chat_model` | `KESSEL_CHAT_MODEL` | `qwen3.5:4b` |
+| `[ollama] vision_model` | `KESSEL_VISION_MODEL` | `qwen3.5:4b` |
+| `[chunking] chunk_size` | `KESSEL_CHUNK_SIZE` | `800` characters per section |
+| `[chunking] chunk_overlap` | `KESSEL_CHUNK_OVERLAP` | `100` characters |
+| `[search] top_k` | `KESSEL_SEARCH_TOP_K` | `10` results |
+| `[ui] language` | `KESSEL_LANGUAGE` | system language (`en` or `de`) |
 
-### What is a chunk?
+Set `KESSEL_REDUCED_MOTION=1` to turn off animations. After a change of the embedding model,
+Kessel rebuilds its index.
 
-Long texts are split into small sections (chunks) before they are sent to the embedding model. The chunk size sets the maximum number of characters such a section may contain. A smaller value makes search more precise; a larger value keeps more context per section.
+## Privacy and security
 
-Example `~/.kessel/config.toml`:
+Your content, the index and the chat history stay in `~/.kessel/data`, readable only by your user
+account. Kessel has no accounts and no telemetry. It uses the network in these cases:
 
-```toml
-data_dir = "~/.kessel/data"
+- **Ollama:** text goes to the configured address, by default your own computer. Settings shows a
+  warning if you enter a remote address.
+- **Web imports:** Kessel loads the page you enter. Private and local addresses are blocked, also
+  after redirects.
+- **Downloads:** missing Ollama models after you agree, and once the speech recognition model from
+  Hugging Face when you first use voice input.
 
-[ollama]
-ollama_url = "http://localhost:11434"
-embedding_model = "nomic-embed-text"
-chat_model = "llama3.2"
+Answers come from a language model and can still be wrong. Click a source below an answer to read
+the original section.
 
-[chunking]
-chunk_size = 512
-chunk_overlap = 50
+## Limits
 
-[search]
-top_k = 10
+- Scanned PDFs without a text layer are rejected; images are read by the vision model.
+- Kessel does not watch folders. Import a changed file again to update it.
+- The macOS app is not notarized by Apple.
 
-[ui]
-language = "en"
-```
-
-## Where is data stored?
-
-Kessel keeps everything on your local machine. No data is sent to the network.
-
-| Location | Content |
-|---|---|
-| `~/.kessel/config.toml` | App settings |
-| `~/.kessel/data/chroma/` | Vector database with all text chunks and embeddings (ChromaDB) |
-| `~/.kessel/data/blobs/` | Original contents (e.g. downloaded web pages, extracted texts) |
-| `~/.kessel/data/chat_history.db` | SQLite database with chat history |
-
-The data directory has permissions `0700` so only your user can read it. In the desktop app, **Settings** contains a button to open the current data folder in Finder / Explorer.
-
-## Security notes
-
-- URL imports are restricted to public addresses; private IPs, localhost and redirect loops are blocked. The downloaded content is limited to 10 MB and must be text/HTML.
-- Single files larger than 256 MB are rejected during ingestion.
-- Chat output is HTML-escaped before rendering and remote images are stripped.
-
-## Build a standalone macOS app
-
-You can package the desktop UI as a real `.app` bundle that you can drag into **Applications**:
+## Build the macOS app
 
 ```bash
+uv sync --group build
 uv run python scripts/build_macos_app.py
 ```
 
-The bundle is created at `dist/Kessel.app` (about 260 MB). You can start it directly from there:
+This creates `dist/Kessel.app` and a zip archive. macOS blocks the first start of an app that is not
+notarized. After trying to open it once, allow it under **System Settings → Privacy & Security →
+Open Anyway**.
+
+## Contributing
+
+Bug reports and pull requests are welcome.
 
 ```bash
-open dist/Kessel.app
+git clone https://github.com/gedankenlust/Kessel.git
+cd Kessel
+uv sync
+uv run pytest
+uv run ruff check . && uv run ruff format --check . && uv run mypy src
 ```
 
-Or move it to **Applications**:
+Tests never contact Ollama and never touch your own library. Interface changes follow the
+[design system](design-system/DESIGN.md) (in German).
 
-```bash
-cp -R dist/Kessel.app /Applications/
-```
+| Module | Purpose |
+|---|---|
+| `ingest.py`, `vision.py`, `audio.py` | Read files, web pages, images and speech |
+| `indexing.py`, `embeddings.py`, `buckets.py` | Embed sections and sort them into topics |
+| `store.py`, `search_index.py`, `search.py` | Vector store, keyword index and combined search |
+| `rag.py`, `direct_lookup.py`, `evidence.py`, `llm.py` | Verified answers with sources |
+| `desktop.py`, `worker.py`, `topic_map.py`, `settings_dialog.py`, `omnibox.py`, `theme.py` | Desktop app |
+| `cli.py` | Command line |
 
-Because the app is not signed with an Apple Developer ID, macOS shows a security warning on the first launch. Open it with **Right-click → Open** instead of a double-click.
+## Ideas for later
 
-## Development
-
-```bash
-# Run tests
-uv run pytest -v
-
-# Lint and format
-uv run ruff check src tests
-uv run ruff format src tests
-uv run mypy src
-```
-
-## Architecture
-
-```
-src/kessel/
-├── cli.py        # Terminal commands
-├── desktop.py    # PySide6 UI
-├── config.py     # Settings & paths
-├── ingest.py     # Text extraction & chunking
-├── embeddings.py # Ollama embeddings client
-├── store.py      # ChromaDB storage
-├── search.py     # Semantic search
-├── rag.py        # RAG chat
-├── buckets.py    # Auto-categorization
-├── chat_history.py # Chat persistence
-├── i18n.py       # Translations
-└── models.py     # Data models
-```
+- Text recognition for scanned PDFs
+- Follow-up questions that refer to earlier answers
+- Watched folders that stay in sync
+- A signed and notarized macOS app
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE). The bundled fonts Archivo and Fraunces are licensed under the SIL Open Font License,
+the icons from [Lucide](https://lucide.dev) under the ISC license.

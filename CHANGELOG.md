@@ -1,0 +1,45 @@
+# Changelog
+
+## 0.2.0
+
+This release replaces most of the code behind the app. Existing libraries are kept: the desktop
+app rebuilds the search index once on its first start, on the command line `kessel reindex` does.
+
+### Added
+
+- Topic map: related topics sit close together, and clicking one opens its content.
+- Click a topic to browse everything stored under it, without entering a search.
+- Choose installed models from a list in Settings, including the model for images.
+- `kessel reindex`, `kessel --version` and progress output for long imports.
+- Tables in Word documents, HTML files, and CSV files with `;`, tab or `|` as separator.
+- Download progress when Kessel fetches missing Ollama models.
+
+### Changed
+
+- New default models: `embeddinggemma` for search, `qwen3.5:4b` for chat and images.
+  In a small German/English test with 22 questions, `embeddinggemma` ranked the right text first
+  every time, the previous default `nomic-embed-text` in 4 cases.
+- Search combines meaning and keywords, and hides unrelated content.
+- Every document belongs to one topic instead of being scattered across many.
+- Importing a changed file replaces its old sections.
+- PDFs are read with pypdfium2 instead of PyMuPDF, whose AGPL license did not fit Kessel's MIT license.
+- `.env` files are no longer read. Use `~/.kessel/config.toml` or `KESSEL_*` variables.
+
+### Fixed
+
+- Models and chunk size saved in Settings were ignored after a restart.
+- Environment variables did not override `config.toml`.
+- Longer documents ended in dozens of overlapping fragments that crowded out real results.
+- The chat stopped seeing recent messages once a conversation had more than ten.
+- Quotation marks in a search caused an error, and questions never matched any keywords.
+- Umlauts disappeared from topic names.
+- Refining topics failed with most embedding models.
+- A note or link was lost if saving it failed.
+- Re-importing a file that no longer exists deleted the stored version.
+- Web imports requested a redirect target before checking whether it was a private address.
+- The command line printed internal markers below chat answers.
+- The app could crash when a background task finished.
+
+## 0.1.0
+
+First public version.
