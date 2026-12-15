@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "assets" / "app_icon.png"
+SOURCE = ROOT / "assets" / "app_icons" / "macos-default.png"
 OUTPUT = ROOT / "assets" / "app_icon.icns"
 ICON_TYPES = {
     16: b"icp4",

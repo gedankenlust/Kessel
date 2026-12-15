@@ -7,11 +7,13 @@ Usage: uv run --group build python scripts/build_macos_app.py [--output FOLDER]
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import platform
 import plistlib
 import shutil
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,14 +46,47 @@ _PLIST = {
 }
 
 
+def _write_neutral_sysconfig(folder: Path) -> None:
+    """Copy Python's build settings without the paths of this computer.
+
+    Python installed by uv records its location in the home folder, user name included.
+    """
+    name = sysconfig._get_sysconfigdata_name()  # type: ignore[attr-defined]
+    spec = importlib.util.find_spec(name)
+    if spec is None or spec.origin is None:
+        raise RuntimeError(f"{name} not found")
+    text = Path(spec.origin).read_text(encoding="utf-8").replace(str(Path.home()), "/home")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{name}.py").write_text(text, encoding="utf-8")
+
+
+def _check_for_private_paths(bundle: Path) -> None:
+    """Fail if anything in the app mentions the home folder of this computer."""
+    from PyInstaller.archive.readers import CArchiveReader
+
+    home = str(Path.home()).encode()
+    found = [str(f) for f in bundle.rglob("*") if f.is_file() and home in f.read_bytes()]
+    archive = CArchiveReader(str(bundle / "Contents" / "MacOS" / "Kessel"))
+    for name in archive.toc:
+        if name.startswith("PYZ"):
+            modules = archive.open_embedded_archive(name)
+            found += [m for m in modules.toc if home in (modules.extract(m, raw=True) or b"")]
+        elif home in archive.extract(name):
+            found.append(name)
+    if found:
+        raise RuntimeError("The app contains private paths: " + ", ".join(found))
+
+
 def _run_pyinstaller(output: Path) -> None:
     work = ROOT / "build"
+    _write_neutral_sysconfig(work / "neutral")
     command = [sys.executable, "-m", "PyInstaller", "--windowed", "--noconfirm", "--clean"]
     command += ["--name", "Kessel", "--osx-bundle-identifier", "com.kessel.app"]
     command += ["--icon", str(ROOT / "assets" / "app_icon.icns")]
     command += ["--distpath", str(output)]
     command += ["--workpath", str(work / "work"), "--specpath", str(work)]
     command += ["--collect-submodules", "chromadb", "--collect-data", "chromadb"]
+    command += ["--paths", str(work / "neutral")]
     for module in _EXCLUDED_MODULES:
         command += ["--exclude-module", module]
     for source, target in _DATA:
@@ -87,6 +122,7 @@ def main() -> int:
     _run_pyinstaller(output)
     bundle = output / "Kessel.app"
     _finish_bundle(bundle)
+    _check_for_private_paths(bundle)
     shutil.rmtree(output / "Kessel", ignore_errors=True)  # PyInstaller's unbundled copy.
 
     archive = output / f"Kessel-{__version__}-macOS-{platform.machine()}.zip"
