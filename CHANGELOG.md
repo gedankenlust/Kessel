@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+Kessel now reads scanned PDFs. Import PDFs that contain scanned pages again: earlier versions left
+those pages out or rejected the file.
 
 ### Added
 
