@@ -25,7 +25,7 @@
 - **Sorts itself.** New content joins a matching topic or starts a new one. The map shows which
   topics are related.
 - **Reads what you have.** Text, Markdown, source code, PDF, Word, CSV, HTML, images and public web
-  pages, one by one or as whole folders.
+  pages, one by one or as whole folders. Scanned PDFs work too.
 - **Works in a window or a terminal.** The desktop app and the command line share one library.
 - **English and German**, light and dark, with optional voice input.
 
@@ -114,7 +114,10 @@ the original section.
 
 ## Limits
 
-- Scanned PDFs without a text layer are rejected; images are read by the vision model.
+- Scanned pages are read by the text recognition built into macOS, usually in under a second each.
+  On Linux the vision model reads them, which takes much longer. Single characters can be wrong,
+  especially in very small print.
+- Images are read by the vision model.
 - Kessel does not watch folders. Import a changed file again to update it.
 - The macOS app is not notarized by Apple.
 
@@ -155,7 +158,6 @@ Tests never contact Ollama and never touch your own library. Interface changes f
 
 ## Ideas for later
 
-- Text recognition for scanned PDFs
 - Follow-up questions that refer to earlier answers
 - Watched folders that stay in sync
 - A signed and notarized macOS app

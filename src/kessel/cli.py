@@ -77,6 +77,10 @@ def _index(chunks: list[DocumentChunk]) -> None:
     _report_saved(Indexer(DocumentStore(), EmbeddingClient()).add(chunks))
 
 
+def _page_label(file: Path, page: int, total: int) -> str:
+    return escape(t("file.reading_page", name=file.name, page=page, total=total))
+
+
 @app.command()
 def add(text: Annotated[str, typer.Argument(help="Text to store.")]) -> None:
     """Throw a text into the pot."""
@@ -98,7 +102,11 @@ def ingest(
         if not path.exists():
             raise _fail(t("cli.path_not_found", path=path))
         if path.is_file():
-            _index(ingest_file(path))
+            with console.status(escape(path.name)) as status:
+                chunks = ingest_file(
+                    path, lambda page, total: status.update(_page_label(path, page, total))
+                )
+            _index(chunks)
             return
 
         files = [file for file in iter_files(path) if is_supported(file)]
@@ -110,8 +118,12 @@ def ingest(
             task = progress.add_task("", total=len(files))
             for file in files:
                 progress.update(task, description=escape(file.name))
+
+                def show_page(page: int, total: int, file: Path = file) -> None:
+                    progress.update(task, description=_page_label(file, page, total))
+
                 try:
-                    chunks = ingest_file(file)
+                    chunks = ingest_file(file, show_page)
                 except Exception as exc:
                     message = t("toast.import_error", name=file.name, error=exc)
                     progress.console.print(f"[yellow]{escape(message)}[/yellow]")

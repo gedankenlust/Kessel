@@ -32,15 +32,19 @@ def ask(
     *,
     schema: dict[str, Any] | None = None,
     temperature: float = 0.0,
+    max_tokens: int | None = None,
 ) -> str:
     """Send messages to a local model and return its reply."""
     client = ollama.Client(host=get_settings().ollama_url)
+    options: dict[str, Any] = {"temperature": temperature, "num_ctx": _context_window(messages)}
+    if max_tokens is not None:
+        options["num_predict"] = max_tokens
     response = client.chat(
         model=model,
         messages=messages,
         format=schema,
         think=False,
-        options={"temperature": temperature, "num_ctx": _context_window(messages)},
+        options=options,
     )
     return (response.message.content or "").strip()
 
