@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Scanned PDFs are read with text recognition, on your own computer. macOS uses its built-in
+  recognition, Linux the vision model. In PDFs that mix both, only the scanned pages are recognized.
+- Page progress while a scanned PDF is being read.
+
 ## 0.2.0
 
 This release replaces most of the code behind the app. Existing libraries are kept: the desktop

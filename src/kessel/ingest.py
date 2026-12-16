@@ -7,7 +7,7 @@ import ipaddress
 import os
 import re
 import socket
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
@@ -87,6 +87,10 @@ _MAX_FILE_BYTES = 256 * 1024 * 1024
 _URL_MAX_BYTES = 10 * 1024 * 1024
 _MAX_REDIRECTS = 5
 _NOTE_TITLE_CHARS = 60
+# Scanner apps add a short text layer such as a watermark or page number to their images.
+_SCAN_LABEL_CHARS = 50
+
+Progress = Callable[[int, int], None]
 
 
 def is_supported(path: Path) -> bool:
@@ -107,9 +111,31 @@ def iter_files(directory: Path) -> Iterator[Path]:
                 yield Path(root) / name
 
 
-def _extract_pdf(path: Path) -> str:
+def _is_scanned(page: pdfium.PdfPage, text: str) -> bool:
+    """Return whether the visible text of a page is missing from its text layer."""
+    if len(text) > _SCAN_LABEL_CHARS:
+        return False
+    if not text:
+        return next(page.get_objects(), None) is not None
+    images = page.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE])
+    bounds = [image.get_bounds() for image in images]
+    covered = sum((right - left) * (top - bottom) for left, bottom, right, top in bounds)
+    width, height = page.get_size()
+    return bool(covered > width * height / 2)
+
+
+def _extract_pdf(path: Path, progress: Progress | None = None) -> str:
+    pages: list[str] = []
     with closing(pdfium.PdfDocument(path)) as document:
-        pages = [page.get_textpage().get_text_bounded() for page in document]
+        for number, page in enumerate(document, start=1):
+            text = page.get_textpage().get_text_bounded().strip()
+            if _is_scanned(page, text):
+                from kessel.vision import read_scanned_page
+
+                if progress is not None:
+                    progress(number, len(document))
+                text = read_scanned_page(page) or text
+            pages.append(text)
     text = "\n\n".join(pages).replace("\r\n", "\n")
     if not text.strip():
         raise ValueError(t("error.pdf_without_text"))
@@ -154,14 +180,14 @@ def _html_to_text(markup: str | bytes) -> str:
     return f"# {title}\n\n{text}" if title else text
 
 
-def extract_text(path: Path) -> str:
-    """Extract the text of a file."""
+def extract_text(path: Path, progress: Progress | None = None) -> str:
+    """Extract the text of a file. Progress counts the pages of a scanned PDF."""
     if not path.is_file():
         raise FileNotFoundError(t("error.file_not_found", path=path))
 
     suffix = path.suffix.lower()
     if suffix == ".pdf":
-        return _extract_pdf(path)
+        return _extract_pdf(path, progress)
     if suffix == ".docx":
         return _extract_docx(path)
     if suffix == ".csv":
@@ -227,7 +253,7 @@ def chunk_text(
     return chunks
 
 
-def ingest_file(path: Path) -> list[DocumentChunk]:
+def ingest_file(path: Path, progress: Progress | None = None) -> list[DocumentChunk]:
     """Read a file and split it into chunks."""
     source = str(path.resolve())
     size = path.stat().st_size
@@ -243,7 +269,7 @@ def ingest_file(path: Path) -> list[DocumentChunk]:
     if path.suffix.lower() == ".csv":
         # One chunk per row keeps every entry independently retrievable.
         return [_make_chunk(source, index, row) for index, row in enumerate(_read_csv(path))]
-    return chunk_text(extract_text(path), source=source)
+    return chunk_text(extract_text(path, progress), source=source)
 
 
 def ingest_text(text: str, source: str | None = None) -> list[DocumentChunk]:

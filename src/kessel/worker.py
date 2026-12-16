@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -85,16 +86,25 @@ class Worker(QThread):
                 continue
             self.progress.emit(f"{file.name} ({position}/{len(files)})")
             try:
-                chunks = ingest_file(file)
+                chunks = ingest_file(file, self._page_progress(file))
             except Exception as exc:
                 summary.errors.append(t("toast.import_error", name=file.name, error=exc))
             else:
                 summary.saved += indexer.add(chunks)
         return summary
 
+    def _page_progress(self, file: Path) -> Callable[[int, int], None]:
+        return lambda page, total: self.progress.emit(
+            t("file.reading_page", name=file.name, page=page, total=total)
+        )
+
     def _reingest(self, source: str) -> int:
         # Reading comes first: if it fails, the stored version stays as it is.
-        chunks = ingest_url(source) if is_url(source) else ingest_file(Path(source))
+        if is_url(source):
+            chunks = ingest_url(source)
+        else:
+            path = Path(source)
+            chunks = ingest_file(path, self._page_progress(path))
         return Indexer(DocumentStore(), EmbeddingClient()).add(chunks)
 
     def _delete(self, source: str) -> None:
