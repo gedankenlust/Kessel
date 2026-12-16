@@ -19,7 +19,7 @@ from kessel.health import check_ollama_health
 from kessel.i18n import t
 from kessel.indexing import Indexer, IndexOutdatedError, rebuild_index
 from kessel.ingest import ingest_file, ingest_text, ingest_url, is_supported, is_url, iter_files
-from kessel.models import SearchResult
+from kessel.models import DocumentChunk, SearchResult
 from kessel.rag import ChatError, chat_stream, general_chat
 from kessel.search import search
 from kessel.store import DocumentStore
@@ -34,11 +34,20 @@ class ImportSummary:
     errors: list[str] = field(default_factory=list)
 
 
+class ImportCancelled(Exception):
+    """Raised inside an import after the user cancelled it."""
+
+    def __init__(self, summary: ImportSummary | None = None) -> None:
+        super().__init__()
+        self.summary = summary or ImportSummary()
+
+
 class Worker(QThread):
     """Run one blocking task off the UI thread."""
 
     succeeded = Signal(object)
     failed = Signal(str)
+    cancelled = Signal(object)
     progress = Signal(str)
 
     # Writers take turns. Reading, chatting and downloads never wait for each other.
@@ -51,6 +60,11 @@ class Worker(QThread):
         super().__init__()
         self.task = task
         self.kwargs = kwargs
+        self.cancel_requested = False
+
+    def cancel(self) -> None:
+        """Stop an import at its next step. Other tasks run to their end."""
+        self.cancel_requested = True
 
     def run(self) -> None:
         """Execute the task and report its outcome."""
@@ -58,9 +72,12 @@ class Worker(QThread):
             handler = getattr(self, f"_{self.task}")
             if self.task in self._WRITING_TASKS:
                 with Worker._write_lock:
+                    self._stop_if_cancelled()
                     result = handler(**self.kwargs)
             else:
                 result = handler(**self.kwargs)
+        except ImportCancelled as exc:
+            self.cancelled.emit(exc.summary)
         except (EmbeddingError, ChatError, IndexOutdatedError, ValueError, RuntimeError) as exc:
             self.failed.emit(str(exc))
         except Exception as exc:
@@ -68,35 +85,59 @@ class Worker(QThread):
         else:
             self.succeeded.emit(result)
 
+    def _stop_if_cancelled(self, *_: object) -> None:
+        """Serve as a progress callback too: a document is stored only after its last step."""
+        if self.cancel_requested:
+            raise ImportCancelled
+
     # -- writing ----------------------------------------------------------------------------
 
+    def _store(self, chunks: list[DocumentChunk]) -> int:
+        indexer = Indexer(DocumentStore(), EmbeddingClient())
+        return indexer.add(chunks, self._stop_if_cancelled)
+
     def _add(self, text: str) -> int:
-        return Indexer(DocumentStore(), EmbeddingClient()).add(ingest_text(text))
+        return self._store(ingest_text(text))
 
     def _ingest_url(self, url: str) -> int:
-        return Indexer(DocumentStore(), EmbeddingClient()).add(ingest_url(url))
+        return self._store(ingest_url(url))
 
     def _ingest(self, paths: list[Path]) -> ImportSummary:
-        files = [file for path in paths for file in (iter_files(path) if path.is_dir() else [path])]
         summary = ImportSummary()
+        try:
+            self._ingest_files(paths, summary)
+        except ImportCancelled:
+            raise ImportCancelled(summary) from None
+        return summary
+
+    def _ingest_files(self, paths: list[Path], summary: ImportSummary) -> None:
+        files: list[Path] = []
+        for path in paths:
+            for file in iter_files(path) if path.is_dir() else [path]:
+                self._stop_if_cancelled()
+                files.append(file)
         indexer = Indexer(DocumentStore(), EmbeddingClient())
         for position, file in enumerate(files, start=1):
+            self._stop_if_cancelled()
             if not is_supported(file):
                 summary.skipped += 1
                 continue
-            self.progress.emit(f"{file.name} ({position}/{len(files)})")
+            self.progress.emit(f"{position}/{len(files)}: {file.name}")
             try:
                 chunks = ingest_file(file, self._page_progress(file))
+            except ImportCancelled:
+                raise
             except Exception as exc:
                 summary.errors.append(t("toast.import_error", name=file.name, error=exc))
             else:
-                summary.saved += indexer.add(chunks)
-        return summary
+                summary.saved += indexer.add(chunks, self._stop_if_cancelled)
 
     def _page_progress(self, file: Path) -> Callable[[int, int], None]:
-        return lambda page, total: self.progress.emit(
-            t("file.reading_page", name=file.name, page=page, total=total)
-        )
+        def show_page(page: int, total: int) -> None:
+            self._stop_if_cancelled()
+            self.progress.emit(t("file.reading_page", name=file.name, page=page, total=total))
+
+        return show_page
 
     def _reingest(self, source: str) -> int:
         # Reading comes first: if it fails, the stored version stays as it is.
@@ -105,7 +146,7 @@ class Worker(QThread):
         else:
             path = Path(source)
             chunks = ingest_file(path, self._page_progress(path))
-        return Indexer(DocumentStore(), EmbeddingClient()).add(chunks)
+        return self._store(chunks)
 
     def _delete(self, source: str) -> None:
         DocumentStore().delete_source(source)

@@ -174,6 +174,8 @@ class KesselWindow(QMainWindow):
 
         self._settings = QSettings("kessel", "Kessel")
         self._workers: list[Worker] = []
+        self._imports: list[Worker] = []
+        self._cancelled: ImportSummary | None = None
         self._theme_mode = _saved_theme_mode(self._settings)
         self._dark = _is_dark(self._theme_mode)
         self._chat_busy = False
@@ -224,6 +226,7 @@ class KesselWindow(QMainWindow):
         self.setCentralWidget(central)
         self._typing_row = None
         self._load_chat_history()
+        self._show_import_state()
 
     def _setup_shortcuts(self) -> None:
         shortcuts: list[tuple[str, Callable[[], object]]] = [
@@ -396,6 +399,8 @@ class KesselWindow(QMainWindow):
         self._activity_spinner = self._build_spinner()
         header_layout.addWidget(self._activity_label)
         header_layout.addWidget(self._activity_spinner)
+        self._cancel_btn = _button(t("import.cancel"), self._cancel_imports, "ghost")
+        header_layout.addWidget(self._cancel_btn)
         self._set_activity("")
         layout.addWidget(header)
 
@@ -580,17 +585,51 @@ class KesselWindow(QMainWindow):
         layout.addWidget(zone, 1)
         return tab
 
-    def _set_importing(self, importing: bool) -> None:
+    def _run_import(self, task: str, on_success: Callable[[Any], object], **kwargs: Any) -> None:
+        worker = Worker(task, **kwargs)
+        worker.cancelled.connect(self._on_import_cancelled)
+        worker.finished.connect(partial(self._on_import_ended, worker))
+        self._imports.append(worker)
+        self._show_import_state()
+        self._start(worker, on_success, self._on_import_failed)
+
+    def _show_import_state(self) -> None:
         for button in (self._add_btn, self._url_btn, *self._file_buttons):
-            button.setEnabled(not importing)
-        self._set_activity(t("chat.thinking") if importing else "")
+            button.setEnabled(not self._imports)
+        can_cancel = any(not worker.cancel_requested for worker in self._imports)
+        self._cancel_btn.setVisible(can_cancel)
+        busy = t("chat.thinking") if can_cancel else t("import.cancelling")
+        self._set_activity(busy if self._imports else "")
+
+    def _cancel_imports(self) -> None:
+        """Stop all imports at their next step; what they have stored so far is kept."""
+        for worker in self._imports:
+            worker.cancel()
+        self._show_import_state()
+
+    def _on_import_cancelled(self, summary: ImportSummary) -> None:
+        total = self._cancelled or ImportSummary()
+        total.saved += summary.saved
+        total.errors += summary.errors
+        self._cancelled = total
+
+    def _on_import_ended(self, worker: Worker) -> None:
+        self._imports.remove(worker)
+        self._show_import_state()
+        stopping = any(other.cancel_requested for other in self._imports)
+        if self._cancelled is not None and not stopping:
+            summary, self._cancelled = self._cancelled, None
+            lines = [t("toast.import_cancelled")]
+            if summary.saved:
+                lines.append(tn("toast.saved", summary.saved))
+            self._show_toast("\n".join([*lines, *summary.errors[:3]]), duration_ms=8000)
+            self._refresh_page()
 
     def _on_add_text(self) -> None:
         text = self._add_text.toPlainText().strip()
         if not text:
             return
-        self._set_importing(True)
-        self._run("add", partial(self._on_text_saved, text), self._on_import_failed, text=text)
+        self._run_import("add", partial(self._on_text_saved, text), text=text)
 
     def _on_text_saved(self, text: str, count: int) -> None:
         # The note stays in the editor until it is stored, so an error never loses it.
@@ -608,21 +647,18 @@ class KesselWindow(QMainWindow):
         self._import_url(url)
 
     def _import_url(self, url: str) -> None:
-        self._set_importing(True)
-        self._run("ingest_url", self._on_url_saved, self._on_import_failed, url=url)
+        self._run_import("ingest_url", self._on_url_saved, url=url)
 
     def _on_url_saved(self, count: int) -> None:
         self._url_input.clear()
         self._on_saved(count)
 
     def _on_saved(self, count: int) -> None:
-        self._set_importing(False)
         message = tn("toast.saved", count) if count else t("toast.unchanged")
         self._show_toast(message, kind="success" if count else "info")
         self._refresh_page()
 
     def _on_import_failed(self, message: str) -> None:
-        self._set_importing(False)
         self._show_toast(message, kind="error", duration_ms=8000)
 
     def _choose_files(self) -> None:
@@ -638,11 +674,9 @@ class KesselWindow(QMainWindow):
 
     def _import_paths(self, paths: list[Path]) -> None:
         if paths:
-            self._set_importing(True)
-            self._run("ingest", self._on_files_saved, self._on_import_failed, paths=paths)
+            self._run_import("ingest", self._on_files_saved, paths=paths)
 
     def _on_files_saved(self, summary: ImportSummary) -> None:
-        self._set_importing(False)
         message = t(
             "toast.ingest_summary",
             count=summary.saved,
@@ -996,8 +1030,7 @@ class KesselWindow(QMainWindow):
         return reply == QMessageBox.StandardButton.Yes
 
     def _on_reingest(self, source: str) -> None:
-        self._set_importing(True)
-        self._run("reingest", self._on_saved, self._on_import_failed, source=source)
+        self._run_import("reingest", self._on_saved, source=source)
 
     def _on_delete(self, source: str) -> None:
         question = t("library.delete_confirm", source=display_source_name(source))
@@ -1415,14 +1448,26 @@ class KesselWindow(QMainWindow):
         **kwargs: Any,
     ) -> None:
         """Run a task off the UI thread and hand its outcome back."""
-        worker = Worker(task, **kwargs)
+        self._start(Worker(task, **kwargs), on_success, on_failure or self._on_background_failed)
+
+    def _start(
+        self,
+        worker: Worker,
+        on_success: Callable[[Any], object],
+        on_failure: Callable[[str], object],
+    ) -> None:
         worker.succeeded.connect(on_success)
-        worker.failed.connect(on_failure or self._on_background_failed)
-        worker.progress.connect(self._set_activity)
+        worker.failed.connect(on_failure)
+        worker.progress.connect(partial(self._on_progress, worker))
         # Keep a reference until the thread has ended; Qt aborts if it is collected earlier.
         worker.finished.connect(partial(self._workers.remove, worker))
         self._workers.append(worker)
         worker.start()
+
+    def _on_progress(self, worker: Worker, text: str) -> None:
+        # A message sent just before the user cancelled must not replace "Cancelling".
+        if not worker.cancel_requested:
+            self._set_activity(text)
 
     def _on_background_failed(self, message: str) -> None:
         self._set_activity("")

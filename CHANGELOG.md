@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Running imports can be cancelled in the desktop app. Documents that are already stored are kept.
+
+### Fixed
+
+- If several imports ran at once, the app looked idle as soon as the first one had finished.
+
 ## 0.3.1
 
 This release corrects how Kessel reads tables and finds answers.
