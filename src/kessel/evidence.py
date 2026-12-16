@@ -123,6 +123,16 @@ def strip_markers(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+def source_title(source: str) -> str:
+    """Return the words of a file name or web address, as far as they describe the content."""
+    parsed = urlparse(source)
+    if parsed.scheme in {"http", "https"}:
+        name = unquote(parsed.path)
+    else:
+        name = Path(source).stem if parsed.scheme != "note" else Path(source).name
+    return " ".join(re.findall(r"[^\W_]+", name))
+
+
 def display_source_name(source: str) -> str:
     """Return a privacy-safe source label without a local path."""
     parsed = urlparse(source)

@@ -8,6 +8,7 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 
 from kessel.config import Settings, get_settings
+from kessel.evidence import source_title
 from kessel.models import DocumentChunk
 from kessel.stopwords import STOPWORDS
 
@@ -76,7 +77,7 @@ class SearchIndex:
                 )
                 conn.execute(
                     "INSERT INTO chunks_fts (id, content) VALUES (?, ?)",
-                    (chunk.id, chunk.content),
+                    (chunk.id, f"{source_title(chunk.source)}\n{chunk.content}"),
                 )
 
     def delete(self, ids: Iterable[str]) -> None:

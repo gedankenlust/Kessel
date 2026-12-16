@@ -119,14 +119,46 @@ def test_latest_messages_reach_the_model_without_markers(
     filled: DocumentStore, replies: Replies
 ) -> None:
     for number in range(12):
-        replies(f"Answer {number} [K1].", True)
-        _ask(f"How high is the deposit, try {number}?", filled)
-    prompts = replies("Last [K1].", True)
+        question = f"How high is the deposit, try {number}?"
+        replies(*[question][: number > 0], f"Answer {number} [K1].", True)
+        _ask(question, filled)
+    prompts = replies("How high is the deposit?", "Last [K1].", True)
     _ask("How high is the deposit?", filled)
-    history = [message["content"] for message in prompts[0][1:-1]]
+    history = [message["content"] for message in prompts[1][1:-1]]
     assert len(history) == 10
     assert history[-1].startswith("Answer 11")
     assert not any("[K1]" in text or "kessel" in text for text in history)
+
+
+def test_follow_up_questions_are_completed_before_the_search(
+    filled: DocumentStore, replies: Replies
+) -> None:
+    indexer = Indexer(filled, FakeEmbedder())  # type: ignore[arg-type]
+    for number in range(15):
+        indexer.add(ingest_text(f"What does it cost? Item {number}.", source=f"/shop/{number}.md"))
+    replies("The deposit is 2400 Euro [K1].", True)
+    _ask("How high is the deposit?", filled)
+
+    prompts = replies("What does the deposit cost?", "2400 Euro [K1].", True)
+    _, stream = _ask("What does it cost?", filled)
+    assert "The deposit is 2400 Euro" in prompts[0][-1]["content"]
+    assert "What does it cost?\n(What does the deposit cost?)" in prompts[1][-1]["content"]
+    assert "The deposit is 2400 Euro" in prompts[1][-1]["content"]
+    assert stream.evidence
+
+
+def test_lists_collect_entries_from_all_documents(
+    store: DocumentStore, embedder: FakeEmbedder, replies: Replies
+) -> None:
+    indexer = Indexer(store, embedder)  # type: ignore[arg-type]
+    for number in range(14):
+        indexer.add(ingest_text(f"invoice amount {number} Euro", source=f"/{number}.md"))
+    indexer.add(ingest_text("Cats sleep.", source="/cats.md"))
+    prompts = replies("NO_ANSWER")
+    _ask("List every invoice amount", store)
+    context = prompts[0][-1]["content"]
+    assert all(f"invoice amount {number} Euro" in context for number in range(14))
+    assert "Cats sleep" not in context
 
 
 def test_model_failure_is_reported_and_not_stored(

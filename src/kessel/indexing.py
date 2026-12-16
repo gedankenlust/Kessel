@@ -47,9 +47,7 @@ class Indexer:
         new = [chunk for chunk_id, chunk in current.items() if chunk_id not in stored_ids]
 
         if new:
-            vectors = self._embedder.embed_documents(
-                [chunk.content for chunk in new], progress=progress
-            )
+            vectors = self._embedder.embed_documents(new, progress=progress)
             topic = next((chunk.bucket for chunk in stored if chunk.bucket), None)
             topic = topic or self._topics.assign(new, vectors)
             self._store.add(
@@ -65,7 +63,7 @@ def rebuild_index(
     """Re-embed everything with the configured model and sort it into topics again."""
     topics = TopicAssigner(embedder.profile.topic_similarity)
     return store.rebuild(
-        embed=lambda texts: embedder.embed_documents(texts, progress=progress),
+        embed=lambda chunks: embedder.embed_documents(chunks, progress=progress),
         signature=embedder.signature,
         assign=topics.assign_many,
     )

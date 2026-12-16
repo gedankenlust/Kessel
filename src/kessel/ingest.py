@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import codecs
 import csv
+import io
 import ipaddress
 import os
 import re
@@ -15,9 +17,9 @@ from urllib.parse import urljoin, urlparse
 
 import pypdfium2 as pdfium
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Comment
 from docx import Document as DocxDocument
-from docx.table import Table
+from docx.table import Table, _Row
 
 from kessel.config import get_settings
 from kessel.i18n import t
@@ -90,6 +92,20 @@ _NOTE_TITLE_CHARS = 60
 # Scanner apps add a short text layer such as a watermark or page number to their images.
 _SCAN_LABEL_CHARS = 50
 
+_HTML_BLOCKS = re.compile(
+    r"^(?:address|article|blockquote|br|dd|div|dl|dt|fieldset|figcaption|figure|form|h[1-6]|hr|li|main|"
+    r"ol|p|pre|section|table|td|th|tr|ul)$"
+)
+# The list or table around these already ends the line.
+_HTML_ITEMS = frozenset({"br", "dd", "dt", "li", "td", "th", "tr"})
+
+_NUMBER_RE = re.compile(r"(?:[A-Z]{3}|[€$£])?\s*[-+(]*\d[\d\s.,:/'()+-]*(?:[%€$£]|[A-Z]{3}|Euro)?")
+_YEAR_RE = re.compile(r"(?:19|20)\d\d")
+_MAX_HEADER_POSITION = 20
+# Rows with two cells explain themselves, and often there is no header: "Rent | 650".
+_MIN_LABELED_COLUMNS = 3
+_EMPTY_CELL = "–"
+
 Progress = Callable[[int, int], None]
 
 
@@ -142,42 +158,129 @@ def _extract_pdf(path: Path, progress: Progress | None = None) -> str:
     return text
 
 
+def _decode(data: bytes) -> str:
+    """Decode a text file, including those that older Windows programs and Excel write."""
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return data.decode("utf-16", errors="replace")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        # A single damaged character does not make a UTF-8 file a Windows file.
+        readable = data.decode("utf-8-sig", errors="ignore")
+        if not readable.isascii():
+            return data.decode("utf-8-sig", errors="replace")
+        return data.decode("cp1252", errors="replace")
+
+
+def _is_number(cell: str) -> bool:
+    """Return whether a cell holds an amount, a date, a phone number or the like."""
+    return _NUMBER_RE.fullmatch(cell) is not None
+
+
+def _is_header(row: list[str], below: list[list[str]]) -> bool:
+    """Return whether a row names the columns of the rows below it.
+
+    The sure sign is a name above a column of numbers. Without one, the row stays ordinary
+    data: treating a person as a column name would be worse than a missing label.
+    """
+    named = False
+    for column, name in enumerate(row):
+        values = [other[column] for other in below if column < len(other) and other[column]]
+        numbers = sum(_is_number(value) for value in values)
+        if not name or numbers * 2 <= len(values):
+            continue
+        is_year = _YEAR_RE.fullmatch(name) and not all(map(_YEAR_RE.fullmatch, values))
+        if _is_number(name) and not is_year:
+            return False
+        named = True
+    return named
+
+
+def _table_lines(rows: list[list[str]]) -> list[str]:
+    """Write one line per table row, so that every value keeps its meaning on its own."""
+    rows = [cells for row in rows if any(cells := [" ".join(cell.split()) for cell in row])]
+    filled = [sum(map(bool, row)) for row in rows]
+    header: list[str] = []
+    lines: list[str] = []
+    for position, row in enumerate(rows):
+        # Exports often start with a few lines about the file itself.
+        if (
+            not header
+            and position < _MAX_HEADER_POSITION
+            and filled[position] >= max(_MIN_LABELED_COLUMNS, max(filled) - 1)
+            and _is_header(row, rows[position + 1 :])
+        ):
+            header = row
+            lines.append(" | ".join(filter(None, row)))
+            continue
+        while not row[-1]:
+            row.pop()
+        if header:
+            names = header + [""] * (len(row) - len(header))
+            cells = [
+                f"{name}: {cell}" if name else cell
+                for name, cell in zip(names, row, strict=False)
+                if cell
+            ]
+        else:
+            cells = [cell or _EMPTY_CELL for cell in row]
+        lines.append(" | ".join(cells))
+    return lines
+
+
+def _docx_cells(row: _Row) -> list[str]:
+    # Merged cells appear once per column they span.
+    cells = {id(cell._tc): cell.text for cell in row.cells}
+    return list(cells.values())
+
+
 def _extract_docx(path: Path) -> str:
     parts: list[str] = []
     for block in DocxDocument(str(path)).iter_inner_content():
         if isinstance(block, Table):
-            # Merged cells repeat in row.cells, so duplicates within a row are dropped.
-            parts.extend(
-                " | ".join(
-                    dict.fromkeys(cell.text.strip() for cell in row.cells if cell.text.strip())
-                )
-                for row in block.rows
-            )
+            parts.extend(_table_lines([_docx_cells(row) for row in block.rows]))
         else:
             parts.append(block.text)
     return "\n".join(parts)
 
 
 def _read_csv(path: Path) -> list[str]:
-    with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as handle:
-        sample = handle.read(8192)
-        handle.seek(0)
-        try:
-            dialect: type[csv.Dialect] | csv.Dialect = csv.Sniffer().sniff(sample, ",;\t|")
-        except csv.Error:
-            dialect = csv.excel
-        rows = [[cell.strip() for cell in row] for row in csv.reader(handle, dialect)]
-    return [line for row in rows if (line := " | ".join(cell for cell in row if cell))]
+    text = _decode(path.read_bytes())
+    # Excel's hint about the separator is not content.
+    text = re.sub(r"\Asep=.\r?\n", "", text)
+    try:
+        dialect: type[csv.Dialect] | csv.Dialect = csv.Sniffer().sniff(text[:8192], ",;\t|")
+    except csv.Error:
+        dialect = csv.excel
+    return _table_lines(list(csv.reader(io.StringIO(text, newline=""), dialect)))
 
 
 def _html_to_text(markup: str | bytes) -> str:
     soup = BeautifulSoup(markup, "html.parser")
     for element in soup(["script", "style", "noscript", "nav", "footer", "header", "aside"]):
         element.decompose()
-    title = soup.title.string.strip() if soup.title and soup.title.string else ""
+    title = soup.title.get_text().strip() if soup.title else ""
     main = soup.find("main") or soup.find("article") or soup.find("body") or soup
-    text = main.get_text(separator="\n", strip=True)
-    return f"# {title}\n\n{text}" if title else text
+
+    # Only blocks start a new line. Bold words and links stay within their sentence.
+    for text in main.find_all(string=True):
+        if isinstance(text, Comment):
+            text.extract()
+        elif text.find_parent("pre") is None:
+            text.replace_with(re.sub(r"\s+", " ", text))
+    for table in main.find_all("table"):
+        if table.find("table") is None:
+            rows = [
+                [cell.get_text(" ") for cell in row.find_all(["td", "th"])]
+                for row in table.find_all("tr")
+            ]
+            table.replace_with("\n" + "\n".join(_table_lines(rows)) + "\n")
+    for element in main.find_all(_HTML_BLOCKS):
+        element.insert_before("\n")
+        if element.name not in _HTML_ITEMS:
+            element.insert_after("\n")
+    content = normalize_text(main.get_text())
+    return f"# {title}\n\n{content}" if title else content
 
 
 def extract_text(path: Path, progress: Progress | None = None) -> str:
@@ -199,7 +302,7 @@ def extract_text(path: Path, progress: Progress | None = None) -> str:
     if suffix in _HTML_EXTENSIONS:
         return _html_to_text(path.read_bytes())
     if suffix in _TEXT_EXTENSIONS:
-        return path.read_text(encoding="utf-8-sig", errors="replace")
+        return _decode(path.read_bytes())
     raise ValueError(t("error.unsupported_format", suffix=suffix or path.name))
 
 

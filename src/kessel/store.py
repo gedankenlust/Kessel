@@ -116,7 +116,7 @@ class DocumentStore:
 
     def rebuild(
         self,
-        embed: Callable[[Sequence[str]], list[list[float]]],
+        embed: Callable[[Sequence[DocumentChunk]], list[list[float]]],
         signature: str,
         assign: Callable[[list[DocumentChunk], list[list[float]]], list[str]],
     ) -> int:
@@ -130,7 +130,7 @@ class DocumentStore:
             for source in self.list_sources()
             for chunk in _without_redundant_tails(self.get_source_chunks(source))
         ]
-        vectors = embed([chunk.content for chunk in chunks])
+        vectors = embed(chunks)
         if self.search_index.get_meta(_SIGNATURE_KEY) is None:
             for chunk, bucket in zip(chunks, assign(chunks, vectors), strict=True):
                 chunk.bucket = bucket
@@ -172,8 +172,10 @@ class DocumentStore:
             new_vectors.append(vector)
 
         if new_chunks:
-            _write(self.collection, new_chunks, new_vectors)
+            # The keyword index comes first: if Kessel is closed in between, the next import
+            # completes both, because only the collection decides what is already stored.
             self.search_index.add(new_chunks)
+            _write(self.collection, new_chunks, new_vectors)
             if signature is not None:
                 self.search_index.set_meta(_SIGNATURE_KEY, signature)
         return [chunk.id for chunk in new_chunks]

@@ -42,6 +42,7 @@ _PASSAGE_PATTERNS = (
 )
 _MAX_DIRECT_MATCHES = 5
 _MAX_EXCERPT_CHARS = 760
+_MIN_INNER_MATCH = 5
 
 
 @dataclass(frozen=True)
@@ -217,32 +218,34 @@ def _topic_terms(topic: str) -> list[str]:
     return [word for word in _normalized(topic).split() if len(word) >= 3 and word not in STOPWORDS]
 
 
-def _chunk_topic_match(chunk: DocumentChunk, topic: str, terms: list[str]) -> int | None:
+def _occurrences(content: str, term: str) -> list[int]:
+    # Short words have to start a word, or "tea" would be found in "steam".
+    start = r"\b" if len(term) < _MIN_INNER_MATCH else ""
+    return [match.start() for match in re.finditer(start + re.escape(term), content)]
+
+
+def _chunk_topic_match(chunk: DocumentChunk, terms: list[str]) -> tuple[int, int] | None:
+    """Return the position of the first match and the number of matches."""
     normalized_content, positions_map = _normalized_with_map(chunk.content)
-    normalized_topic = _normalized(topic)
-    phrase_position = normalized_content.find(normalized_topic)
-    if phrase_position >= 0:
-        return positions_map[phrase_position]
-    if not terms:
+    found = [_occurrences(normalized_content, term) for term in terms]
+    if not found or not all(found):
         return None
-    positions = [normalized_content.find(term) for term in terms]
-    return positions_map[min(positions)] if all(position >= 0 for position in positions) else None
+    return positions_map[min(min(places) for places in found)], sum(map(len, found))
 
 
 def _find_topic_passages(topic: str, store: DocumentStore) -> DirectAnswer | None:
-    terms = _topic_terms(topic)
-    matches: list[tuple[DocumentChunk, int]] = []
+    terms = _topic_terms(topic) or [_normalized(topic)]
+    found: list[tuple[int, DocumentChunk, int]] = []
     for source in store.list_sources():
         for chunk in store.get_source_chunks(source):
-            match_position = _chunk_topic_match(chunk, topic, terms)
-            if match_position is not None:
-                matches.append((chunk, match_position))
-                if len(matches) >= _MAX_DIRECT_MATCHES:
-                    break
-        if len(matches) >= _MAX_DIRECT_MATCHES:
-            break
-    if not matches:
+            match = _chunk_topic_match(chunk, terms)
+            if match is not None:
+                found.append((match[1], chunk, match[0]))
+    if not found:
         return None
+    # Sections that mention the topic most often come first.
+    found.sort(key=lambda item: -item[0])
+    matches = [(chunk, position) for _, chunk, position in found[:_MAX_DIRECT_MATCHES]]
 
     evidence = [
         EvidenceRef(source=chunk.source, index=chunk.index, chunk_id=chunk.id)
@@ -264,13 +267,18 @@ def _find_topic_passages(topic: str, store: DocumentStore) -> DirectAnswer | Non
 
 
 def direct_lookup(question: str, store: DocumentStore) -> DirectLookup:
-    """Handle exact quote continuations and explicit passage requests."""
+    """Handle exact quote continuations and explicit passage requests.
+
+    A topic that no source mentions literally is left to the search by meaning: a question
+    about pets can be answered by a section about dogs.
+    """
     prefix = _quote_prefix(question)
     if prefix is not None:
         return DirectLookup(handled=True, result=_find_quote_continuation(prefix, store))
 
     topic = _passage_topic(question)
     if topic is not None:
-        return DirectLookup(handled=True, result=_find_topic_passages(topic, store))
+        result = _find_topic_passages(topic, store)
+        return DirectLookup(handled=result is not None, result=result)
 
     return DirectLookup(handled=False)
