@@ -9,10 +9,12 @@ from dataclasses import dataclass
 import ollama
 
 from kessel.config import get_settings
+from kessel.evidence import source_title
 from kessel.i18n import t
+from kessel.models import DocumentChunk
 
 # Bump when the way texts are embedded changes, so existing indexes get rebuilt.
-_EMBEDDING_FORMAT = 2
+_EMBEDDING_FORMAT = 3
 _BATCH_SIZE = 32
 
 
@@ -25,7 +27,8 @@ class EmbeddingProfile:
     """How a model family expects its input and how close related texts score."""
 
     query_prefix: str = ""
-    document_prefix: str = ""
+    # The title tells similar documents apart, such as the contracts of two flats.
+    document_format: str = "{title}\n{text}"
     topic_similarity: float = 0.6
     # Cosine similarity of unrelated and of clearly matching texts. Every model has its own
     # range, so raw values say little about relevance.
@@ -40,14 +43,14 @@ class EmbeddingProfile:
 _PROFILES = {
     "embeddinggemma": EmbeddingProfile(
         query_prefix="task: search result | query: ",
-        document_prefix="title: none | text: ",
+        document_format="title: {title} | text: {text}",
         topic_similarity=0.45,
         relevance_range=(0.1, 0.55),
     ),
     "bge-m3": EmbeddingProfile(topic_similarity=0.52, relevance_range=(0.33, 0.7)),
     "nomic-embed-text": EmbeddingProfile(
         query_prefix="search_query: ",
-        document_prefix="search_document: ",
+        document_format="search_document: {title}\n{text}",
         topic_similarity=0.72,
         relevance_range=(0.3, 0.8),
     ),
@@ -96,15 +99,20 @@ class EmbeddingClient:
 
     def embed_documents(
         self,
-        texts: Sequence[str],
+        chunks: Sequence[DocumentChunk],
         retries: int = 2,
         progress: Callable[[int, int], None] | None = None,
     ) -> list[list[float]]:
-        """Embed stored texts in batches."""
+        """Embed stored sections together with the title of their document."""
+        texts = [
+            self.profile.document_format.format(
+                title=source_title(chunk.source) or "none", text=chunk.content
+            )
+            for chunk in chunks
+        ]
         vectors: list[list[float]] = []
         for start in range(0, len(texts), _BATCH_SIZE):
-            batch = texts[start : start + _BATCH_SIZE]
-            vectors.extend(self._embed([self.profile.document_prefix + x for x in batch], retries))
+            vectors.extend(self._embed(texts[start : start + _BATCH_SIZE], retries))
             if progress is not None:
                 progress(len(vectors), len(texts))
         return vectors

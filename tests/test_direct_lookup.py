@@ -4,8 +4,12 @@ from unittest.mock import MagicMock, patch
 
 from kessel.direct_lookup import direct_lookup
 from kessel.evidence import parse_evidence
+from kessel.indexing import Indexer
+from kessel.ingest import ingest_text
 from kessel.models import DocumentChunk
 from kessel.rag import _is_list_query, chat_stream
+from kessel.store import DocumentStore
+from tests.conftest import FakeEmbedder
 
 
 def _seneca_chunks() -> list[DocumentChunk]:
@@ -31,6 +35,10 @@ def _seneca_chunks() -> list[DocumentChunk]:
             ),
         ),
     ]
+
+
+def _add(store: DocumentStore, embedder: FakeEmbedder, text: str, source: str) -> None:
+    Indexer(store, embedder).add(ingest_text(text, source=source))  # type: ignore[arg-type]
 
 
 def _store() -> MagicMock:
@@ -63,11 +71,25 @@ def test_explicit_topic_lookup_returns_literal_passage() -> None:
     assert "[K1]" in result.result.answer
 
 
-def test_direct_query_without_literal_match_is_handled_as_no_match() -> None:
-    result = direct_lookup("Was steht über Michael Jackson im Kessel?", _store())
+def test_topic_without_literal_match_is_left_to_the_search_by_meaning() -> None:
+    assert not direct_lookup("Was steht über Michael Jackson im Kessel?", _store()).handled
 
-    assert result.handled
-    assert result.result is None
+
+def test_short_topics_only_match_whole_word_beginnings() -> None:
+    # "Eis" is part of "Geister", but the text says nothing about ice cream.
+    assert not direct_lookup("Was steht über Eis?", _store()).handled
+
+
+def test_sections_that_mention_a_topic_most_often_come_first(
+    store: DocumentStore, embedder: FakeEmbedder
+) -> None:
+    for number in range(6):
+        _add(store, embedder, f"Note {number} mentions a deposit.", f"/a{number}.txt")
+    _add(store, embedder, "Deposit rules: the deposit is paid before the deposit date.", "/z.txt")
+    result = direct_lookup("What is written about deposit?", store).result
+    assert result is not None
+    assert result.evidence[0].source == "/z.txt"
+    assert len(result.evidence) == 5
 
 
 def test_quote_route_never_calls_embedding_search_or_ollama() -> None:

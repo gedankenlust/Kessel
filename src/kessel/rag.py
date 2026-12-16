@@ -21,13 +21,20 @@ from kessel.evidence import (
 )
 from kessel.i18n import t
 from kessel.llm import ask
-from kessel.models import DocumentChunk, SearchResult
+from kessel.models import DocumentChunk
 from kessel.search import search
 from kessel.search_index import query_terms
 from kessel.stopwords import STOPWORDS
 from kessel.store import DocumentStore
 
 _MAX_LIST_CHUNKS = 80
+_LIST_HITS = 40
+# Hits far below the best one only distract from the entries that belong on a list.
+_MIN_LIST_RELEVANCE = 0.35
+_ORIGINAL_HITS = 3
+_REWRITE_MESSAGES = 4
+_REWRITE_CHARS = 600
+_REWRITE_TOKENS = 120
 _HISTORY_MESSAGES = 10
 _NO_ANSWER = "NO_ANSWER"
 _VERDICT_SCHEMA = {
@@ -120,19 +127,51 @@ def _inventory_answer(store: DocumentStore) -> tuple[str, list[str]]:
 
 def _candidate_chunks(
     question: str,
-    results: list[SearchResult],
+    completed: str,
     store: DocumentStore,
+    embedder: EmbeddingClient,
+    top_k: int | None,
 ) -> list[DocumentChunk]:
-    """Return the chunks the answer is allowed to use."""
+    """Return the chunks the answer is allowed to use.
+
+    ``completed`` is the question with everything it refers to. The original wording adds a
+    few hits of its own, in case the model completed the question wrongly.
+    """
+    if not _is_list_query(question):
+        results = search(completed, store, embedder, top_k=top_k)
+        if completed != question:
+            results += search(question, store, embedder, top_k=_ORIGINAL_HITS)
+        return list({result.chunk.id: result.chunk for result in results}.values())
+
+    # The entries of a list may be spread over many documents or fill a single long one, so
+    # it gets the matching sections of all documents and the best document as a whole.
+    results = search(completed, store, embedder, top_k=max(top_k or 0, _LIST_HITS))
     if not results:
         return []
-    if not _is_list_query(question):
-        return [result.chunk for result in results]
+    limit = results[0].score * _MIN_LIST_RELEVANCE
+    hits = [result.chunk for result in results if result.score >= limit]
+    chunks = {chunk.id: chunk for chunk in hits}
+    for chunk in store.get_source_chunks(hits[0].source)[: _MAX_LIST_CHUNKS - len(chunks)]:
+        chunks.setdefault(chunk.id, chunk)
+    order = {source: rank for rank, source in enumerate(dict.fromkeys(c.source for c in hits))}
+    return sorted(chunks.values(), key=lambda chunk: (order[chunk.source], chunk.index))
 
-    # A comprehensive query may need more than top-k chunks, but it must stay
-    # confined to the most relevant source and within a bounded context size.
-    source = results[0].chunk.source
-    return store.get_source_chunks(source)[:_MAX_LIST_CHUNKS]
+
+def _complete_question(question: str, history: list[dict[str, str]]) -> str:
+    """Complete a follow-up such as "And what does it cost?" with what it refers to."""
+    recent = history[-_REWRITE_MESSAGES:]
+    if not recent:
+        return question
+    conversation = "\n".join(
+        f"{message['role']}: {message['content'][:_REWRITE_CHARS]}" for message in recent
+    )
+    prompt = t("rag.rewrite_prompt", conversation=conversation, question=question)
+    answer = ask(
+        get_settings().chat_model,
+        [{"role": "user", "content": prompt}],
+        max_tokens=_REWRITE_TOKENS,
+    )
+    return " ".join(answer.split()) or question
 
 
 def _format_chunk(label: str, chunk: DocumentChunk) -> str:
@@ -275,23 +314,25 @@ class ChatStream:
             yield from self._finish(stored_answer, lookup.result.answer)
             return
 
-        results = search(
-            query=self.question,
-            store=store,
-            embedder=self._embedder or EmbeddingClient(),
-            top_k=self._top_k,
-        )
-        chunks = _candidate_chunks(self.question, results, store)
+        history = _history_messages(self._session_id) if self._include_history else []
+        try:
+            completed = _complete_question(self.question, history)
+        except Exception as exc:
+            raise _chat_error(exc) from exc
+        embedder = self._embedder or EmbeddingClient()
+        chunks = _candidate_chunks(self.question, completed, store, embedder, self._top_k)
         if not chunks:
             answer = _strict_no_evidence(self.question)
             yield from self._finish(answer, t("rag.no_results"))
             return
 
         labels = {f"K{position}": chunk for position, chunk in enumerate(chunks, start=1)}
-        history = _history_messages(self._session_id) if self._include_history else []
+        question = self.question
+        if completed != question:
+            question = f"{question}\n({completed})"
         try:
             answer = _generate_candidate(
-                self.question,
+                question,
                 _format_context(labels),
                 self._system_prompt or t("rag.system_prompt"),
                 history,
@@ -301,7 +342,7 @@ class ChatStream:
             rejected = bool(answer) and not (
                 citations
                 and len(cited) == len(citations)
-                and _is_supported(self.question, answer, _format_context(cited))
+                and _is_supported(question, answer, _format_context(cited))
             )
         except Exception as exc:
             raise _chat_error(exc) from exc

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.1
+
+This release corrects how Kessel reads tables and finds answers.
+
+The desktop app rebuilds the search index once on its first start, on the command line
+`kessel reindex` does. Import CSV files, Word documents with tables, web pages and files with broken
+umlauts again to benefit from the corrections below.
+
+### Added
+
+- Follow-up questions such as "And what does it cost?" are completed with what they refer to
+  before Kessel searches.
+- File names and the words in web addresses count in search, so similar documents such as two
+  rental contracts are told apart.
+
+### Fixed
+
+- Empty table cells shifted the values behind them, which could produce wrong answers. Rows of CSV
+  files, Word documents and web pages now keep the column name with every value.
+- Umlauts and other special characters in files from older Windows programs and Excel were lost.
+- Questions for a list only used the best matching document. They now cover all matching ones.
+- "What is written about ..." gave up if the exact word was missing. Kessel now also searches by
+  meaning, and shows the sections that mention the topic most often first.
+- Bold words and links on web pages tore sentences apart.
+- An import that was interrupted at the wrong moment left sections that keyword search never found.
+
 ## 0.3.0
 
 Kessel now reads scanned PDFs. Import PDFs that contain scanned pages again: earlier versions left

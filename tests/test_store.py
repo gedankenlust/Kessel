@@ -18,7 +18,7 @@ from tests.conftest import FakeEmbedder
 def _add(store: DocumentStore, text: str, source: str, bucket: str) -> list[DocumentChunk]:
     chunks = ingest_text(text, source=source)
     embedder = FakeEmbedder()
-    vectors = embedder.embed_documents([chunk.content for chunk in chunks])
+    vectors = embedder.embed_documents(chunks)
     store.add(chunks, vectors, buckets=[bucket] * len(chunks), signature=embedder.signature)
     return chunks
 
@@ -55,6 +55,26 @@ def test_natural_questions_find_keywords(filled: DocumentStore) -> None:
     assert len(filled.search_index.search("How much was the deposit for the flat?")) == 1
 
 
+def test_file_names_can_be_searched(store: DocumentStore) -> None:
+    _add(store, "Amount due: 39.95 Euro.", "/bills/Telekom_2023-05.pdf", "bills")
+    assert len(store.search_index.search("Telekom")) == 1
+    assert store.get_source_chunks("/bills/Telekom_2023-05.pdf")[0].content.startswith("Amount")
+
+
+def test_import_interrupted_between_both_indexes_is_completed_later(
+    store: DocumentStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def crash(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr("kessel.store._write", crash)
+        with pytest.raises(KeyboardInterrupt):
+            _add(store, "The deposit is 2400 Euro.", "/c.txt", "home")
+    _add(store, "The deposit is 2400 Euro.", "/c.txt", "home")
+    assert store.count() == len(store.search_index.search("deposit")) == 1
+
+
 @pytest.mark.parametrize("query", ['"deposit', "deposit AND (", "a* OR NOT", "'; DROP TABLE", "—"])
 def test_special_characters_never_break_a_search(filled: DocumentStore, query: str) -> None:
     search(query, store=filled, embedder=FakeEmbedder())  # type: ignore[arg-type]
@@ -89,7 +109,7 @@ def test_rebuild_switches_the_embedding_model(filled: DocumentStore) -> None:
     assert not filled.needs_rebuild("fake|1")
     assert filled.needs_rebuild("other|1")
     count = filled.rebuild(
-        embed=lambda texts: [[1.0, 0.0, float(len(text))] for text in texts],
+        embed=lambda chunks: [[1.0, 0.0, float(chunk.index)] for chunk in chunks],
         signature="other|1",
         assign=lambda chunks, _vectors: [chunk.bucket or "x" for chunk in chunks],
     )
@@ -121,7 +141,7 @@ def test_rebuild_removes_fragments_of_old_versions(store: DocumentStore) -> None
     embedder = FakeEmbedder()
     store.add(
         chunks,
-        embedder.embed_documents([chunk.content for chunk in chunks]),
+        embedder.embed_documents(chunks),
         buckets=["x"] * len(chunks),
         signature="old|1",
     )

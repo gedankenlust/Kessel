@@ -13,6 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from kessel import config
 from kessel.embeddings import EmbeddingProfile
 from kessel.i18n import set_language
+from kessel.models import DocumentChunk
 from kessel.store import DocumentStore
 
 _DIMENSIONS = 256
@@ -37,11 +38,11 @@ class FakeEmbedder:
         return self._vector(text)
 
     def embed_documents(
-        self, texts: Sequence[str], progress: Callable[[int, int], None] | None = None
+        self, chunks: Sequence[DocumentChunk], progress: Callable[[int, int], None] | None = None
     ) -> list[list[float]]:
         if progress is not None:
-            progress(len(texts), len(texts))
-        return [self._vector(text) for text in texts]
+            progress(len(chunks), len(chunks))
+        return [self._vector(chunk.content) for chunk in chunks]
 
 
 @pytest.fixture(autouse=True)

@@ -134,9 +134,10 @@ class I18n:
             "rag.no_results": "I couldn't find an answer to that in your Kessel sources.",
             "rag.grounded_prompt": (
                 "REFERENCE CHUNKS\n================\n{context}\n================\n\n"
-                "QUESTION\n{question}\n\nAnswer the question using these chunks only. After every "
-                "statement, add the ID of the chunk that supports it, for example [K1]. If the chunks do "
-                "not contain the answer, reply only with NO_ANSWER."
+                "QUESTION\n{question}\n\nAnswer the question using these chunks only. Some chunks come from "
+                "similar documents: check each source and ignore those the question is not about. After "
+                "every statement, add the ID of the chunk that supports it, for example [K1]. If the "
+                "chunks do not contain the answer, reply only with NO_ANSWER."
             ),
             "rag.verify_system_prompt": (
                 "You are a strict textual-entailment verifier. Use only the supplied reference "
@@ -217,6 +218,18 @@ class I18n:
             "error.url_redirects": "Too many redirects: {url}",
             "vision.prompt": "Transcribe all text in this image exactly. Then describe in one or two sentences what the image shows. Do not add anything else.",
             "vision.page_prompt": "Transcribe all text on this scanned page exactly, in reading order and in its original language. Write each table row on one line with cells separated by ' | '. Do not translate, explain or add anything. If the page contains no text, reply with nothing.",
+            "rag.rewrite_prompt": (
+                "Complete the latest question so that it can be understood without the conversation. "
+                "Keep its wording and only insert what it refers to: the person, place, device or "
+                "document. What the latest question names itself always counts, not the earlier topic. "
+                "Repeat it unchanged if nothing is missing or if it starts a new topic. Do not answer "
+                "it. Reply with this one question only.\n\n"
+                "EXAMPLE\n"
+                "user: When was the car inspected?\nassistant: On 3 May 2023.\n"
+                "Latest question: And when is it due again?\n"
+                "Completed: When is the car due for inspection again?\n\n"
+                "CONVERSATION\n{conversation}\n\nLatest question: {question}\nCompleted:"
+            ),
             "rag.verify_prompt": 'Question: {question}\n\nCandidate answer: {answer}\n\nReference chunks:\n{context}\n\nReturn only JSON: {{"supported": true}} or {{"supported": false}}.',
             "chat.microphone": "Voice input",
             "chat.microphone_stop": "Stop recording",
@@ -363,9 +376,10 @@ class I18n:
             "rag.no_results": "Dazu habe ich in deinen Kessel-Quellen keine Antwort gefunden.",
             "rag.grounded_prompt": (
                 "REFERENZABSCHNITTE\n================\n{context}\n================\n\n"
-                "FRAGE\n{question}\n\nBeantworte die Frage nur mit diesen Abschnitten. Setze hinter jede "
-                "Aussage die ID des Abschnitts, der sie belegt, zum Beispiel [K1]. Enthalten die Abschnitte "
-                "die Antwort nicht, antworte nur mit NO_ANSWER."
+                "FRAGE\n{question}\n\nBeantworte die Frage nur mit diesen Abschnitten. Manche stammen aus "
+                "ähnlichen Dokumenten: Achte auf die Quelle und lass weg, worum es in der Frage nicht "
+                "geht. Setze hinter jede Aussage die ID des Abschnitts, der sie belegt, zum Beispiel "
+                "[K1]. Enthalten die Abschnitte die Antwort nicht, antworte nur mit NO_ANSWER."
             ),
             "rag.verify_system_prompt": (
                 "Du prüfst streng, ob ein Text aus den angegebenen Referenzabschnitten folgt. "
@@ -448,6 +462,18 @@ class I18n:
             "error.url_redirects": "Zu viele Weiterleitungen: {url}",
             "vision.prompt": "Gib den gesamten Text in diesem Bild exakt wieder. Beschreibe danach in ein bis zwei Sätzen, was das Bild zeigt. Füge sonst nichts hinzu.",
             "vision.page_prompt": "Gib den gesamten Text dieser gescannten Seite exakt wieder, in Lesereihenfolge und in der Originalsprache. Schreibe jede Tabellenzeile in eine Zeile und trenne die Zellen mit ' | '. Übersetze, erkläre und ergänze nichts. Enthält die Seite keinen Text, antworte mit nichts.",
+            "rag.rewrite_prompt": (
+                "Ergänze die letzte Frage so, dass sie ohne das Gespräch verständlich ist. Behalte "
+                "ihren Wortlaut und füge nur ein, worauf sie sich bezieht: Person, Ort, Gerät oder "
+                "Dokument. Was die letzte Frage selbst nennt, gilt immer, nicht das frühere Thema. "
+                "Wiederhole sie unverändert, wenn nichts fehlt oder ein neues Thema beginnt. "
+                "Beantworte sie nicht. Antworte nur mit dieser einen Frage.\n\n"
+                "BEISPIEL\n"
+                "user: Wann war das Auto bei der Inspektion?\nassistant: Am 3. Mai 2023.\n"
+                "Letzte Frage: Und wann muss es wieder hin?\n"
+                "Ergänzt: Wann muss das Auto wieder zur Inspektion?\n\n"
+                "GESPRÄCH\n{conversation}\n\nLetzte Frage: {question}\nErgänzt:"
+            ),
             "rag.verify_prompt": 'Frage: {question}\n\nAntwortkandidat: {answer}\n\nReferenzabschnitte:\n{context}\n\nGib ausschließlich JSON zurück: {{"supported": true}} oder {{"supported": false}}.',
             "chat.microphone": "Spracheingabe",
             "chat.microphone_stop": "Aufnahme beenden",
