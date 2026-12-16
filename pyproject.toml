@@ -1,6 +1,6 @@
 [project]
 name = "kessel"
-version = "0.3.1"
+version = "0.4.0"
 description = "A local knowledge pot with RAG: search and chat with your own documents, entirely on your machine."
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
