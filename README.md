@@ -8,7 +8,7 @@
   <p>Everything runs on your own computer with <a href="https://ollama.com">Ollama</a>.</p>
   <p>
     <a href="https://github.com/gedankenlust/Kessel/actions/workflows/ci.yml"><img src="https://github.com/gedankenlust/Kessel/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0-A64A24.svg" alt="Version 0.3.0"></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.1-A64A24.svg" alt="Version 0.3.1"></a>
     <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%E2%80%933.13-A64A24.svg" alt="Python 3.11 to 3.13"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-A64A24.svg" alt="MIT license"></a>
   </p>
@@ -158,7 +158,6 @@ Tests never contact Ollama and never touch your own library. Interface changes f
 
 ## Ideas for later
 
-- Follow-up questions that refer to earlier answers
 - Watched folders that stay in sync
 - A signed and notarized macOS app
 
