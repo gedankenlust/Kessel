@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
+
+Long imports can now be stopped. Nothing needs to be imported again after upgrading from 0.3.1.
 
 ### Added
 
@@ -9,6 +11,7 @@
 ### Fixed
 
 - If several imports ran at once, the app looked idle as soon as the first one had finished.
+- Long file names could hide how many files of an import were done.
 
 ## 0.3.1
 
