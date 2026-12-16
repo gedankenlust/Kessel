@@ -1,5 +1,6 @@
 """Tests that drive the real window without a display."""
 
+import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -12,6 +13,9 @@ from kessel import desktop, rag, theme, worker
 from kessel.buckets import TopicPoint
 from kessel.config import get_settings, save_config
 from kessel.desktop import KesselWindow, markdown_to_html
+from kessel.i18n import t, tn
+from kessel.ingest import ingest_file
+from kessel.models import DocumentChunk
 from kessel.settings_dialog import SettingsDialog
 from kessel.store import DocumentStore
 from kessel.topic_map import arrange
@@ -127,6 +131,103 @@ def test_folder_import_reports_problems(window: KesselWindow, tmp_path: Path) ->
     assert DocumentStore().count() == 1
     assert window._toast is not None
     assert "broken.pdf" in window._toast.label.text()
+
+
+class _PausedReader:
+    """Stands in for ``ingest_file`` and stops at one file until the test lets it go on."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.reached, self.resume = threading.Event(), threading.Event()
+
+    def __call__(self, path: Path, progress: Callable[[int, int], None]) -> list[DocumentChunk]:
+        if path.name == self.name:
+            progress(1, 2)
+            self.reached.set()
+            assert self.resume.wait(15)
+            progress(2, 2)
+        return ingest_file(path)
+
+
+def _pause_at(monkeypatch: pytest.MonkeyPatch, name: str) -> _PausedReader:
+    reader = _PausedReader(name)
+    monkeypatch.setattr(worker, "ingest_file", reader)
+    return reader
+
+
+def test_cancelled_import_keeps_finished_documents(
+    window: KesselWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("a", "b", "c"):
+        (tmp_path / f"{name}.txt").write_text(f"Text {name}")
+    paths = [tmp_path / f"{name}.txt" for name in ("a", "b", "c")]
+    reader = _pause_at(monkeypatch, "b.txt")
+    window._import_paths(paths)
+    assert window._cancel_btn.isVisible()
+    _wait(reader.reached.is_set)
+
+    window._cancel_btn.click()
+    QApplication.processEvents()  # Delivers the page message sent before the click.
+    assert window._activity_label.text() == t("import.cancelling")
+    assert not window._cancel_btn.isVisible()
+    reader.resume.set()
+    _idle(window)
+
+    assert list(DocumentStore().source_counts()) == [str(paths[0].resolve())]
+    assert window._toast is not None
+    assert t("toast.import_cancelled") in window._toast.label.text()
+    assert tn("toast.saved", 1) in window._toast.label.text()
+    assert window._add_btn.isEnabled()
+    assert not window._activity_label.isVisible()
+
+    window._import_paths(paths)
+    _idle(window)
+    assert DocumentStore().count() == 3
+
+
+def test_cancelling_while_embedding_keeps_the_old_version(
+    window: KesselWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "note.txt"
+    path.write_text("Old version")
+    window._import_paths([path])
+    _idle(window)
+    path.write_text("New version")
+
+    embed = FakeEmbedder.embed_documents
+
+    def cancel_then_embed(*args: object, **kwargs: object) -> list[list[float]]:
+        for running in window._imports:
+            running.cancel()
+        return embed(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(FakeEmbedder, "embed_documents", cancel_then_embed)
+    window._on_reingest(str(path.resolve()))
+    _idle(window)
+    chunks = DocumentStore().get_source_chunks(str(path.resolve()))
+    assert [chunk.content for chunk in chunks] == ["Old version"]
+
+
+def test_waiting_imports_keep_the_app_busy_and_can_be_cancelled(
+    window: KesselWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("a", "b", "c"):
+        (tmp_path / f"{name}.txt").write_text(f"Text {name}")
+    reader = _pause_at(monkeypatch, "b.txt")
+    window._import_paths([tmp_path / "a.txt"])
+    _wait(lambda: DocumentStore().count() == 1)
+    window._import_paths([tmp_path / "b.txt"])
+    _wait(reader.reached.is_set)
+    window._import_paths([tmp_path / "c.txt"])
+    _wait(lambda: len(window._imports) == 2)
+    assert not window._add_btn.isEnabled()
+    assert window._cancel_btn.isVisible()
+
+    window._cancel_btn.click()
+    reader.resume.set()
+    _idle(window)
+    assert DocumentStore().count() == 1
+    assert window._add_btn.isEnabled()
 
 
 def test_chat_round_trip(window: KesselWindow, monkeypatch: pytest.MonkeyPatch) -> None:
