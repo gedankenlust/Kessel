@@ -50,6 +50,9 @@ class SearchIndex:
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_chunks_source ON chunks(source)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_chunks_bucket ON chunks(bucket)")
                 conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS files (source TEXT PRIMARY KEY, stamp TEXT)"
+                )
                 yield conn
         finally:
             conn.close()
@@ -64,6 +67,18 @@ class SearchIndex:
         """Store a value describing the index."""
         with self._connect() as conn:
             conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, value))
+
+    def get_file_stamps(self) -> dict[str, str]:
+        """Return the last seen state of every file in a watched folder."""
+        with self._connect() as conn:
+            return dict(conn.execute("SELECT source, stamp FROM files").fetchall())
+
+    def set_file_stamp(self, source: str, stamp: str | None) -> None:
+        """Remember the state of a watched file, or forget the file."""
+        with self._connect() as conn:
+            conn.execute("DELETE FROM files WHERE source = ?", (source,))
+            if stamp is not None:
+                conn.execute("INSERT INTO files (source, stamp) VALUES (?, ?)", (source, stamp))
 
     def add(self, chunks: Iterable[DocumentChunk]) -> None:
         """Add or replace chunks."""
@@ -101,11 +116,28 @@ class SearchIndex:
         with self._connect() as conn:
             conn.execute("UPDATE chunks SET bucket = ? WHERE bucket = ?", (new_name, old_name))
 
+    def forget_files(self) -> None:
+        """Forget all watched files, so that the next look reads them again."""
+        with self._connect() as conn:
+            conn.execute("DELETE FROM files")
+
+    def move_source(self, source: str, bucket: str) -> None:
+        """Assign all chunks of a source to another topic."""
+        with self._connect() as conn:
+            conn.execute("UPDATE chunks SET bucket = ? WHERE source = ?", (bucket, source))
+
     def reset(self) -> None:
         """Drop the entire index."""
         with self._connect() as conn:
-            for table in ("chunks_fts", "chunks", "meta"):
+            for table in ("chunks_fts", "chunks", "meta", "files"):
                 conn.execute(f"DROP TABLE IF EXISTS {table}")
+
+    def replace_chunks(self, chunks: Iterable[DocumentChunk]) -> None:
+        """Fill the index anew, keeping what else is known about the library."""
+        with self._connect() as conn:
+            conn.execute("DELETE FROM chunks_fts")
+            conn.execute("DELETE FROM chunks")
+        self.add(chunks)
 
     def search(
         self,

@@ -1,11 +1,15 @@
 """Tests for web imports and their protection of the local network."""
 
-from typing import Any
+import socket
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pytest
 
-from kessel import ingest
-from kessel.ingest import fetch_url, ingest_url, is_url
+from kessel import web as web_module
+from kessel.ingest import fetch_url, ingest_url
+from kessel.web import is_public_ip, is_url
 
 
 class FakeResponse:
@@ -15,12 +19,6 @@ class FakeResponse:
         self.is_redirect = bool(location)
         self.headers = {"Content-Type": content_type, "Location": location}
         self._body = body.encode()
-
-    def __enter__(self) -> "FakeResponse":
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        pass
 
     def raise_for_status(self) -> None:
         pass
@@ -33,17 +31,16 @@ class FakeResponse:
 def web(monkeypatch: pytest.MonkeyPatch) -> dict[str, FakeResponse]:
     """Serve pages from a dictionary; ``internal.test`` resolves to a private address."""
     pages: dict[str, FakeResponse] = {}
-    requested: list[str] = []
 
-    def get(url: str, **_: Any) -> FakeResponse:
-        requested.append(url)
-        return pages[url]
+    @contextmanager
+    def request(url: str, timeout: int) -> Iterator[FakeResponse]:
+        yield pages[url]
 
     def resolve(host: str) -> list[str]:
         return ["192.168.1.1" if host == "internal.test" else "93.184.216.34"]
 
-    monkeypatch.setattr(ingest.requests, "get", get)
-    monkeypatch.setattr(ingest, "_resolve_ips", resolve)
+    monkeypatch.setattr(web_module, "_request", request)
+    monkeypatch.setattr(web_module, "_resolve_ips", resolve)
     return pages
 
 
@@ -93,7 +90,26 @@ def test_endless_redirects_and_binary_content_are_rejected(web: dict[str, FakeRe
     ],
 )
 def test_only_public_addresses_are_allowed(address: str, public: bool) -> None:
-    assert ingest._is_public_ip(address) is public
+    assert is_public_ip(address) is public
+
+
+def test_the_address_really_reached_is_checked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A name may point somewhere public first and into the local network a moment later."""
+    received: list[bytes] = []
+    with socket.create_server(("127.0.0.1", 0)) as server:
+
+        def serve() -> None:
+            connection, _ = server.accept()
+            with connection:
+                received.append(connection.recv(1024))
+
+        thread = threading.Thread(target=serve)
+        thread.start()
+        monkeypatch.setattr(web_module, "_resolve_ips", lambda _: ["93.184.216.34"])
+        with pytest.raises(ValueError, match="localhost"):
+            fetch_url(f"http://localhost:{server.getsockname()[1]}/")
+        thread.join(10)
+    assert received == [b""]
 
 
 def test_is_url() -> None:

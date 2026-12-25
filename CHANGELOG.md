@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased
+
+A large update of the desktop app. Nothing needs to be imported again after upgrading from 0.4.0.
+
+### Added
+
+- Answers can be stopped. The question returns to the input, and the chat shows whether Kessel is
+  searching, writing or checking.
+- Several chats side by side, with copying of single answers and export as Markdown.
+- Documents open inside Kessel, at the section that was found, with search in the text.
+- Topics can be renamed and merged, and documents moved between them. Kessel never changes a name
+  you chose.
+- Watched folders: new, changed and deleted files are followed while the app is open.
+- Backup and restore of the whole library, in the settings and on the command line.
+- Sorting in the library, by name, date or topic.
+- `scripts/evaluate_models.py` compares chat models on invented documents.
+
+### Changed
+
+- The library opens at once even with thousands of documents.
+- Models that always think before they answer have room to do so. Before, some of their steps were
+  cut off, and changing context sizes made Ollama load large models again and again.
+- Settings are grouped, explain what each model does and no longer wait for Ollama.
+- Topic names are easier to read.
+
+### Fixed
+
+- Web imports check the address they really connect to, not only the one looked up before.
+- Settings are saved in one step, so a crash cannot damage the file. Values from environment
+  variables are no longer written into it.
+- Clicking a card with the right mouse button, or letting go outside of it, opened it.
+- Screen readers can switch pages in the sidebar.
+
 ## 0.4.0
 
 Long imports can now be stopped. Nothing needs to be imported again after upgrading from 0.3.1.

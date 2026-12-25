@@ -44,7 +44,9 @@ def replies(monkeypatch: pytest.MonkeyPatch) -> Replies:
 @pytest.fixture
 def filled(store: DocumentStore, embedder: FakeEmbedder) -> DocumentStore:
     indexer = Indexer(store, embedder)  # type: ignore[arg-type]
-    indexer.add(ingest_text("Seneca says people waste their lifetime.", source="/docs/seneca.pdf"))
+    indexer.add(
+        ingest_text("Example Author says people waste their lifetime.", source="/docs/essay.pdf")
+    )
     indexer.add(ingest_text("The deposit is 2400 Euro.", source="/docs/rent.md"))
     return store
 
@@ -68,7 +70,7 @@ def test_citations_are_renumbered_to_match_the_list(
     replies("People waste time [K2].", True)
     visible, stream = _ask("How high is the deposit?", filled)
     assert visible == "People waste time [K1]."
-    assert stream.sources == ["/docs/seneca.pdf"]
+    assert stream.sources == ["/docs/essay.pdf"]
 
 
 def test_grouped_citations_are_understood(filled: DocumentStore, replies: Replies) -> None:
@@ -80,7 +82,7 @@ def test_grouped_citations_are_understood(filled: DocumentStore, replies: Replie
 
 def test_quotes_in_an_answer_are_kept(filled: DocumentStore, replies: Replies) -> None:
     replies('He calls it "waste" of time [K1].', True)
-    assert '"waste" of time' in _ask("What does Seneca say about lifetime?", filled)[0]
+    assert '"waste" of time' in _ask("What does Example Author say about lifetime?", filled)[0]
 
 
 def test_unsupported_model_knowledge_is_rejected(filled: DocumentStore, replies: Replies) -> None:
@@ -175,7 +177,7 @@ def test_model_failure_is_reported_and_not_stored(
 
 def test_inventory_is_answered_without_a_model(filled: DocumentStore) -> None:
     visible, stream = _ask("What is in my Kessel?", filled)
-    assert "seneca.pdf" in visible
+    assert "essay.pdf" in visible
     assert "/docs/" not in visible
     assert is_inventory_response(stream.full_answer)
 

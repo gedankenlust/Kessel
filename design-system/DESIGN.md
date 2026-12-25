@@ -171,6 +171,16 @@ QPushButton#navButton:checked {
 }
 ```
 
+### Ergänzungen (2026-12-25)
+
+- **Menü (`QMenu`)**: `surface`, Haarlinie, Radius 8, ausgewählte Zeile `tonal`. Mehrere Aktionen
+  pro Zeile gehören in ein „…"-Menü statt in wiederholte Buttons.
+- **Lesefläche (`QTextEdit#reader`)**: `surface` mit Haarlinie, Radius 12; die gesuchte Stelle ist
+  mit `accentTint` hinterlegt.
+- **Gefährliche Aktion (`QPushButton#dangerOutline`)**: nur Kontur und Schrift in `error`, keine
+  gefüllte Fläche. Gefüllt ist allein die Primäraktion.
+- **Eigene Chat-Blase**: so breit wie ihr Text, höchstens 520 px.
+
 ## 6. Interview-Protokoll (Referenz)
 
 **v2.0** (2026-07-18, Protokoll v2): Editorial-Brutalismus — Burgund `#A62639`,
@@ -203,4 +213,5 @@ Preset-Ableitungen bestätigt: B2, B4, C4, D2, E2, E3, F2, G3. Kein Immersive-Ka
 | 2026-07-21 | G1/G2/G3 | scharfe Komponenten → gerundet (10/12 px) | Folge aus E1 |
 | 2026-07-21 | I3 | Rail 56 px + Index 200 px → eine 224-px-Tinte-Sidebar (Icon+Label) | „3 Spalten, 2 Logos" |
 | 2026-07-21 | Logo | Gradient-„K" → Original-Kessel-Logo 36 px | User-Korrektur |
+| 2026-12-25 | G1 | gefüllter Lösch-Button → `dangerOutline` | Löschen war lauter als Speichern |
 | 2026-07-22 | Sidebar-Kontrast | `railIcon` `#9A8878` → `#CBBCAF` | Inaktive Labels kaum lesbar |

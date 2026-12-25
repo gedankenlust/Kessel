@@ -10,7 +10,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
 from kessel import theme
-from kessel.buckets import TopicPoint
+from kessel.buckets import TopicPoint, topic_title
 from kessel.i18n import tn
 
 _MIN_RADIUS = 34.0
@@ -73,21 +73,21 @@ class TopicMap(QWidget):
         self._points: list[TopicPoint] = []
         self._circles: list[tuple[QPointF, float]] = []
         self._active = -1
-        self._dark = False
+        self._colors = theme.LIGHT
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
-    def set_dark(self, dark: bool) -> None:
+    def set_colors(self, colors: dict[str, str]) -> None:
         """Switch the color theme."""
-        self._dark = dark
+        self._colors = colors
         self.update()
 
     def set_points(self, points: list[TopicPoint]) -> None:
         """Show the given topics."""
         self._points = sorted(points, key=lambda point: -point.count)
         self._active = -1
-        self.setAccessibleName(", ".join(point.name for point in self._points))
+        self.setAccessibleName(", ".join(topic_title(point.name) for point in self._points))
         self._arrange()
 
     def _arrange(self) -> None:
@@ -101,7 +101,7 @@ class TopicMap(QWidget):
 
     def paintEvent(self, event: Any) -> None:
         """Draw all topics."""
-        colors = theme.DARK if self._dark else theme.LIGHT
+        colors = self._colors
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         for index, (point, (center, radius)) in enumerate(
@@ -128,7 +128,7 @@ class TopicMap(QWidget):
         font.setPixelSize(max(11, min(15, round(radius / 4))))
         font.setWeight(QFont.Weight.DemiBold)
         width = radius * 1.7
-        words = point.name.split("-")
+        words = topic_title(point.name).split()
         metrics = QFontMetricsF(font)
         while font.pixelSize() > 10 and max(map(metrics.horizontalAdvance, words)) > width:
             font.setPixelSize(font.pixelSize() - 1)
@@ -180,7 +180,7 @@ class TopicMap(QWidget):
         point = self._points[index]
         QToolTip.showText(
             event.globalPosition().toPoint(),
-            f"{point.name}: {tn('library.chunks', point.count)}",
+            f"{topic_title(point.name)}: {tn('library.chunks', point.count)}",
             self,
         )
 

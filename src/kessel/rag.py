@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 from kessel.chat_history import add_message, get_messages
 from kessel.config import get_settings
@@ -20,7 +20,7 @@ from kessel.evidence import (
     strip_markers,
 )
 from kessel.i18n import t
-from kessel.llm import ask
+from kessel.llm import Cancelled, ask
 from kessel.models import DocumentChunk
 from kessel.search import search
 from kessel.search_index import query_terms
@@ -157,7 +157,9 @@ def _candidate_chunks(
     return sorted(chunks.values(), key=lambda chunk: (order[chunk.source], chunk.index))
 
 
-def _complete_question(question: str, history: list[dict[str, str]]) -> str:
+def _complete_question(
+    question: str, history: list[dict[str, str]], is_cancelled: Callable[[], bool] | None = None
+) -> str:
     """Complete a follow-up such as "And what does it cost?" with what it refers to."""
     recent = history[-_REWRITE_MESSAGES:]
     if not recent:
@@ -170,6 +172,7 @@ def _complete_question(question: str, history: list[dict[str, str]]) -> str:
         get_settings().chat_model,
         [{"role": "user", "content": prompt}],
         max_tokens=_REWRITE_TOKENS,
+        is_cancelled=is_cancelled,
     )
     return " ".join(answer.split()) or question
 
@@ -203,7 +206,11 @@ def _normalize_citations(answer: str) -> str:
 
 
 def _generate_candidate(
-    question: str, context: str, system_prompt: str, history: list[dict[str, str]]
+    question: str,
+    context: str,
+    system_prompt: str,
+    history: list[dict[str, str]],
+    is_cancelled: Callable[[], bool] | None = None,
 ) -> str:
     """Return a cited answer, or an empty string if the model found none.
 
@@ -218,11 +225,14 @@ def _generate_candidate(
             *history,
             {"role": "user", "content": prompt},
         ],
+        is_cancelled=is_cancelled,
     )
     return "" if _NO_ANSWER in answer else _normalize_citations(answer)
 
 
-def _is_supported(question: str, answer: str, context: str) -> bool:
+def _is_supported(
+    question: str, answer: str, context: str, is_cancelled: Callable[[], bool] | None = None
+) -> bool:
     """Use a separate, context-only pass to reject unsupported answers."""
     prompt = t("rag.verify_prompt", question=question, answer=answer, context=context)
     verdict = ask(
@@ -232,6 +242,7 @@ def _is_supported(question: str, answer: str, context: str) -> bool:
             {"role": "user", "content": prompt},
         ],
         schema=_VERDICT_SCHEMA,
+        is_cancelled=is_cancelled,
     )
     try:
         return json.loads(verdict).get("supported") is True
@@ -275,7 +286,11 @@ class ChatStream:
         system_prompt: str | None = None,
         session_id: str = "default",
         include_history: bool = True,
+        on_step: Callable[[str], None] | None = None,
+        is_cancelled: Callable[[], bool] | None = None,
     ) -> None:
+        self._on_step = on_step
+        self._is_cancelled = is_cancelled
         self.question = question
         self._store = store
         self._embedder = embedder
@@ -286,6 +301,13 @@ class ChatStream:
         self.sources: list[str] = []
         self.evidence: list[EvidenceRef] = []
         self.full_answer = ""
+
+    def _step(self, name: str) -> None:
+        """Announce the next step ("search", "answer" or "check") unless the user stopped."""
+        if self._is_cancelled is not None and self._is_cancelled():
+            raise Cancelled
+        if self._on_step is not None:
+            self._on_step(name)
 
     def _finish(self, stored_answer: str, visible_answer: str) -> Iterator[str]:
         self.full_answer = stored_answer
@@ -315,8 +337,11 @@ class ChatStream:
             return
 
         history = _history_messages(self._session_id) if self._include_history else []
+        self._step("search")
         try:
-            completed = _complete_question(self.question, history)
+            completed = _complete_question(self.question, history, self._is_cancelled)
+        except Cancelled:
+            raise
         except Exception as exc:
             raise _chat_error(exc) from exc
         embedder = self._embedder or EmbeddingClient()
@@ -330,20 +355,25 @@ class ChatStream:
         question = self.question
         if completed != question:
             question = f"{question}\n({completed})"
+        self._step("answer")
         try:
             answer = _generate_candidate(
                 question,
                 _format_context(labels),
                 self._system_prompt or t("rag.system_prompt"),
                 history,
+                self._is_cancelled,
             )
             citations = set(_CITATION_RE.findall(answer))
             cited = {label: chunk for label, chunk in labels.items() if label in citations}
-            rejected = bool(answer) and not (
-                citations
-                and len(cited) == len(citations)
-                and _is_supported(question, answer, _format_context(cited))
-            )
+            rejected = bool(answer) and not (citations and len(cited) == len(citations))
+            if answer and not rejected:
+                self._step("check")
+                rejected = not _is_supported(
+                    question, answer, _format_context(cited), self._is_cancelled
+                )
+        except Cancelled:
+            raise
         except Exception as exc:
             raise _chat_error(exc) from exc
 
@@ -378,6 +408,8 @@ def chat_stream(
     system_prompt: str | None = None,
     session_id: str = "default",
     include_history: bool = True,
+    on_step: Callable[[str], None] | None = None,
+    is_cancelled: Callable[[], bool] | None = None,
 ) -> ChatStream:
     """Return an iterator that exposes only a verified grounded answer."""
     return ChatStream(
@@ -388,33 +420,14 @@ def chat_stream(
         system_prompt=system_prompt,
         session_id=session_id,
         include_history=include_history,
+        on_step=on_step,
+        is_cancelled=is_cancelled,
     )
 
 
-def chat(
-    question: str,
-    store: DocumentStore | None = None,
-    embedder: EmbeddingClient | None = None,
-    top_k: int | None = None,
-    system_prompt: str | None = None,
-    session_id: str = "default",
-    include_history: bool = True,
+def general_chat(
+    question: str, session_id: str = "default", is_cancelled: Callable[[], bool] | None = None
 ) -> str:
-    """Answer from Kessel sources or return a deterministic refusal."""
-    streamer = chat_stream(
-        question=question,
-        store=store,
-        embedder=embedder,
-        top_k=top_k,
-        system_prompt=system_prompt,
-        session_id=session_id,
-        include_history=include_history,
-    )
-    list(streamer)
-    return streamer.full_answer
-
-
-def general_chat(question: str, session_id: str = "default") -> str:
     """Answer from model knowledge only after explicit user opt-in."""
     try:
         answer = ask(
@@ -424,7 +437,10 @@ def general_chat(question: str, session_id: str = "default") -> str:
                 {"role": "user", "content": question},
             ],
             temperature=0.7,
+            is_cancelled=is_cancelled,
         )
+    except Cancelled:
+        raise
     except Exception as exc:
         raise _chat_error(exc) from exc
     stored_answer = f"{answer}\n\n{general_knowledge_marker()}"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from itertools import islice
@@ -13,13 +14,14 @@ from chromadb.api.models.Collection import Collection
 from chromadb.config import Settings as ChromaSettings
 
 from kessel.config import Settings, get_settings
-from kessel.models import DocumentChunk
+from kessel.models import DocumentChunk, SourceInfo
 from kessel.search_index import SearchIndex
 
 DEFAULT_COLLECTION_NAME = "kessel"
 _REBUILD_COLLECTION_NAME = "kessel-rebuild"
 _UNKNOWN_BUCKET = "unknown"
 _SIGNATURE_KEY = "embedding_signature"
+_NAMED_TOPICS_KEY = "named_topics"
 _BATCH_SIZE = 1000
 
 _T = TypeVar("_T")
@@ -135,6 +137,13 @@ class DocumentStore:
             for chunk, bucket in zip(chunks, assign(chunks, vectors), strict=True):
                 chunk.bucket = bucket
 
+        self.replace_all(chunks, vectors, signature)
+        return len(chunks)
+
+    def replace_all(
+        self, chunks: Sequence[DocumentChunk], vectors: Sequence[Sequence[float]], signature: str
+    ) -> None:
+        """Swap the whole content at once; until then the old content stays usable."""
         existing = {collection.name for collection in self.client.list_collections()}
         if _REBUILD_COLLECTION_NAME in existing:
             self.client.delete_collection(_REBUILD_COLLECTION_NAME)
@@ -142,13 +151,17 @@ class DocumentStore:
         _write(rebuilt, chunks, vectors)
 
         with _open_lock:
-            self.client.delete_collection(DEFAULT_COLLECTION_NAME)
+            if DEFAULT_COLLECTION_NAME in existing:
+                self.client.delete_collection(DEFAULT_COLLECTION_NAME)
             rebuilt.modify(name=DEFAULT_COLLECTION_NAME)
             self._collection = None
-        self.search_index.reset()
-        self.search_index.add(chunks)
+        self.search_index.replace_chunks(chunks)
         self.search_index.set_meta(_SIGNATURE_KEY, signature)
-        return len(chunks)
+
+    @property
+    def signature(self) -> str:
+        """The embedding setup of the stored vectors."""
+        return self.search_index.get_meta(_SIGNATURE_KEY) or ""
 
     # -- writing ----------------------------------------------------------------------------
 
@@ -201,6 +214,28 @@ class DocumentStore:
                 metadatas=[{**metadata, "bucket": new_name} for _, metadata in batch],
             )
         self.search_index.rename_bucket(old_name, new_name)
+        named = self.named_topics()
+        if old_name in named:
+            self.set_named_topics(named - {old_name} | {new_name})
+
+    def move_source(self, source: str, bucket: str) -> None:
+        """Assign a document to another topic."""
+        results: Any = self.collection.get(where={"source": source}, include=["metadatas"])
+        pairs = zip(results["ids"], results["metadatas"], strict=True)
+        for batch in _batched(pairs):
+            self.collection.update(
+                ids=[chunk_id for chunk_id, _ in batch],
+                metadatas=[{**metadata, "bucket": bucket} for _, metadata in batch],
+            )
+        self.search_index.move_source(source, bucket)
+
+    def named_topics(self) -> set[str]:
+        """Return the topics whose names the user chose."""
+        return set(json.loads(self.search_index.get_meta(_NAMED_TOPICS_KEY) or "[]"))
+
+    def set_named_topics(self, names: set[str]) -> None:
+        """Remember the topics whose names the user chose."""
+        self.search_index.set_meta(_NAMED_TOPICS_KEY, json.dumps(sorted(names)))
 
     def reset(self) -> None:
         """Delete everything."""
@@ -257,6 +292,17 @@ class DocumentStore:
             )
         ]
 
+    def export(self) -> tuple[list[DocumentChunk], np.ndarray]:
+        """Return everything that is stored, in document order."""
+        results: Any = self.collection.get(include=["documents", "metadatas", "embeddings"])
+        chunks = [
+            _to_chunk(*row)
+            for row in zip(results["ids"], results["documents"], results["metadatas"], strict=True)
+        ]
+        order = sorted(range(len(chunks)), key=lambda i: (chunks[i].source, chunks[i].index))
+        vectors = np.asarray(results["embeddings"], dtype=np.float32)
+        return [chunks[i] for i in order], vectors[order]
+
     def iter_vectors(self) -> Iterator[tuple[str, np.ndarray]]:
         """Yield (topic, embedding) for every chunk."""
         results: Any = self.collection.get(include=["metadatas", "embeddings"])
@@ -277,6 +323,22 @@ class DocumentStore:
     def source_counts(self) -> dict[str, int]:
         """Return every source with its number of chunks, sorted by name."""
         return dict(sorted(self._count_by("source").items()))
+
+    def sources(self) -> list[SourceInfo]:
+        """Return every document with its size, topic and age."""
+        results: Any = self.collection.get(include=["metadatas"])
+        found: dict[str, SourceInfo] = {}
+        for metadata in results["metadatas"]:
+            source = str(metadata.get("source") or _UNKNOWN_BUCKET)
+            created = str(metadata.get("created_at") or "")
+            info = found.get(source)
+            if info is None:
+                bucket = str(metadata.get("bucket") or _UNKNOWN_BUCKET)
+                info = SourceInfo(source=source, chunks=0, bucket=bucket)
+                found[source] = info
+            info.chunks += 1
+            info.created_at = max(info.created_at, created)
+        return list(found.values())
 
     def bucket_counts(self) -> dict[str, int]:
         """Return every topic with its number of chunks, largest first."""

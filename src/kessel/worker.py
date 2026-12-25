@@ -11,18 +11,23 @@ from typing import Any
 import ollama
 from PySide6.QtCore import QThread, Signal
 
-from kessel.buckets import refine_all_bucket_names, topic_map
-from kessel.chat_history import clear_history
+from kessel.backup import create_backup, restore_backup
+from kessel.buckets import move_source, refine_all_bucket_names, rename_topic, topic_map
+from kessel.chat_history import clear_all
 from kessel.config import get_settings
 from kessel.embeddings import EmbeddingClient, EmbeddingError
 from kessel.health import check_ollama_health
 from kessel.i18n import t
 from kessel.indexing import Indexer, IndexOutdatedError, rebuild_index
-from kessel.ingest import ingest_file, ingest_text, ingest_url, is_supported, is_url, iter_files
-from kessel.models import DocumentChunk, SearchResult
+from kessel.ingest import ingest_file, ingest_text, ingest_url, is_supported, iter_files
+from kessel.llm import Cancelled, list_models
+from kessel.models import DocumentChunk, SearchResult, SourceInfo
 from kessel.rag import ChatError, chat_stream, general_chat
 from kessel.search import search
 from kessel.store import DocumentStore
+from kessel.sync import FolderChanges, file_stamp, find_changes
+from kessel.vision import VisionError
+from kessel.web import is_url
 
 
 @dataclass
@@ -32,6 +37,7 @@ class ImportSummary:
     saved: int = 0
     skipped: int = 0
     errors: list[str] = field(default_factory=list)
+    removed: int = 0
 
 
 class ImportCancelled(Exception):
@@ -53,7 +59,21 @@ class Worker(QThread):
     # Writers take turns. Reading, chatting and downloads never wait for each other.
     _write_lock = threading.Lock()
     _WRITING_TASKS = frozenset(
-        {"add", "ingest", "ingest_url", "reingest", "delete", "refine_buckets", "reindex", "clear"}
+        {
+            "add",
+            "backup",
+            "clear",
+            "delete",
+            "ingest",
+            "ingest_url",
+            "move",
+            "refine_buckets",
+            "reindex",
+            "reingest",
+            "rename_topic",
+            "restore",
+            "sync",
+        }
     )
 
     def __init__(self, task: str, **kwargs: Any) -> None:
@@ -63,7 +83,7 @@ class Worker(QThread):
         self.cancel_requested = False
 
     def cancel(self) -> None:
-        """Stop an import at its next step. Other tasks run to their end."""
+        """Stop an import or an answer at its next step. Other tasks run to their end."""
         self.cancel_requested = True
 
     def run(self) -> None:
@@ -78,6 +98,8 @@ class Worker(QThread):
                 result = handler(**self.kwargs)
         except ImportCancelled as exc:
             self.cancelled.emit(exc.summary)
+        except Cancelled:
+            self.cancelled.emit(None)
         except (EmbeddingError, ChatError, IndexOutdatedError, ValueError, RuntimeError) as exc:
             self.failed.emit(str(exc))
         except Exception as exc:
@@ -148,12 +170,67 @@ class Worker(QThread):
             chunks = ingest_file(path, self._page_progress(path))
         return self._store(chunks)
 
+    def _sync(self, changes: FolderChanges) -> ImportSummary:
+        """Bring the library up to date with the watched folders."""
+        summary = ImportSummary()
+        store = DocumentStore()
+        for source in changes.removed:
+            store.delete_source(source)
+            store.search_index.set_file_stamp(source, None)
+            summary.removed += 1
+        indexer = Indexer(store, EmbeddingClient())
+        try:
+            for position, path in enumerate(changes.changed, start=1):
+                self._stop_if_cancelled()
+                self.progress.emit(f"{position}/{len(changes.changed)}: {path.name}")
+                self._sync_file(path, store, indexer, summary)
+        except ImportCancelled:
+            raise ImportCancelled(summary) from None
+        return summary
+
+    def _sync_file(
+        self, path: Path, store: DocumentStore, indexer: Indexer, summary: ImportSummary
+    ) -> None:
+        source = str(path.resolve())
+        stamp = ""
+        try:
+            stamp = file_stamp(path)
+            chunks = ingest_file(path, self._page_progress(path))
+        except ImportCancelled:
+            raise
+        except FileNotFoundError:
+            return  # Moved or deleted since the folder was read; the next look finds out.
+        except Exception as exc:
+            summary.errors.append(t("toast.import_error", name=path.name, error=exc))
+            # A damaged file is tried again once it changes. A model that is missing right
+            # now may be there next time.
+            if stamp and not isinstance(exc, VisionError):
+                store.search_index.set_file_stamp(source, stamp)
+            return
+        if chunks:
+            summary.saved += indexer.add(chunks, self._stop_if_cancelled)
+        else:
+            store.delete_source(source)
+        store.search_index.set_file_stamp(source, stamp)
+
     def _delete(self, source: str) -> None:
         DocumentStore().delete_source(source)
 
+    def _move(self, source: str, topic: str) -> str:
+        return move_source(DocumentStore(), source, topic)
+
+    def _rename_topic(self, old_name: str, new_name: str) -> str:
+        return rename_topic(DocumentStore(), old_name, new_name)
+
     def _clear(self) -> None:
         DocumentStore().reset()
-        clear_history()
+        clear_all()
+
+    def _backup(self, path: Path) -> int:
+        return create_backup(DocumentStore(), path)
+
+    def _restore(self, path: Path) -> int:
+        return restore_backup(DocumentStore(), path)
 
     def _refine_buckets(self) -> dict[str, str]:
         return refine_all_bucket_names(DocumentStore())
@@ -183,17 +260,31 @@ class Worker(QThread):
     def _map(self) -> Any:
         return topic_map(DocumentStore())
 
-    def _library(self) -> list[tuple[str, int]]:
-        return list(DocumentStore().source_counts().items())
+    def _library(self) -> list[SourceInfo]:
+        return DocumentStore().sources()
 
-    def _chat(self, question: str) -> str:
-        stream = chat_stream(question, store=DocumentStore(), embedder=EmbeddingClient())
+    def _document(self, source: str) -> list[DocumentChunk]:
+        return DocumentStore().get_source_chunks(source)
+
+    def _find_changes(self, folders: list[str]) -> FolderChanges:
+        return find_changes(DocumentStore(), folders)
+
+    def _chat(self, question: str, session_id: str) -> str:
+        stream = chat_stream(
+            question,
+            store=DocumentStore(),
+            embedder=EmbeddingClient(),
+            session_id=session_id,
+            on_step=self.progress.emit,
+            is_cancelled=lambda: self.cancel_requested,
+        )
         for _ in stream:
             pass
         return stream.full_answer
 
-    def _chat_general(self, question: str) -> str:
-        return general_chat(question)
+    def _chat_general(self, question: str, session_id: str) -> str:
+        self.progress.emit("answer")
+        return general_chat(question, session_id, lambda: self.cancel_requested)
 
     # -- Ollama -----------------------------------------------------------------------------
 
@@ -201,6 +292,9 @@ class Worker(QThread):
         missing, error = check_ollama_health()
         outdated = DocumentStore().needs_rebuild(EmbeddingClient().signature)
         return missing, error, outdated
+
+    def _models(self) -> list[str]:
+        return list_models()
 
     def _pull_models(self, models: list[str]) -> list[str]:
         client = ollama.Client(host=get_settings().ollama_url)

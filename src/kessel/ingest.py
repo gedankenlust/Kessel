@@ -5,18 +5,14 @@ from __future__ import annotations
 import codecs
 import csv
 import io
-import ipaddress
 import os
 import re
-import socket
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
-from urllib.parse import urljoin, urlparse
 
 import pypdfium2 as pdfium
-import requests
 from bs4 import BeautifulSoup, Comment
 from docx import Document as DocxDocument
 from docx.table import Table, _Row
@@ -24,6 +20,7 @@ from docx.table import Table, _Row
 from kessel.config import get_settings
 from kessel.i18n import t
 from kessel.models import DocumentChunk
+from kessel.web import download_page
 
 _TEXT_EXTENSIONS = frozenset(
     [
@@ -86,8 +83,6 @@ _SKIPPED_DIRECTORIES = frozenset(
 )
 
 _MAX_FILE_BYTES = 256 * 1024 * 1024
-_URL_MAX_BYTES = 10 * 1024 * 1024
-_MAX_REDIRECTS = 5
 _NOTE_TITLE_CHARS = 60
 # Scanner apps add a short text layer such as a watermark or page number to their images.
 _SCAN_LABEL_CHARS = 50
@@ -388,74 +383,9 @@ def ingest_text(text: str, source: str | None = None) -> list[DocumentChunk]:
     return chunk_text(text, source=source)
 
 
-def _is_public_ip(value: str) -> bool:
-    """Return whether an address is publicly routable."""
-    try:
-        address = ipaddress.ip_address(value.split("%")[0])
-    except ValueError:
-        return False
-    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
-        address = address.ipv4_mapped
-    return address.is_global and not address.is_multicast
-
-
-def _resolve_ips(hostname: str) -> list[str]:
-    try:
-        return [str(info[4][0]) for info in socket.getaddrinfo(hostname, None)]
-    except (socket.gaierror, UnicodeError):
-        return []
-
-
-def _require_public_url(url: str) -> None:
-    """Reject anything that is not a public web address, so pages cannot reach the local network."""
-    parsed = urlparse(url)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        raise ValueError(t("error.url_invalid", url=url))
-    addresses = _resolve_ips(parsed.hostname)
-    if not addresses:
-        raise ValueError(t("error.url_unresolved", host=parsed.hostname))
-    if not all(_is_public_ip(address) for address in addresses):
-        raise ValueError(t("error.url_private", host=parsed.hostname))
-
-
-def fetch_url(url: str, timeout: int = 15, max_bytes: int = _URL_MAX_BYTES) -> str:
+def fetch_url(url: str) -> str:
     """Download a web page and return its readable text."""
-    target = url
-    try:
-        # Redirects are followed by hand so every hop is checked before it is requested.
-        for _ in range(_MAX_REDIRECTS + 1):
-            _require_public_url(target)
-            with requests.get(
-                target,
-                timeout=timeout,
-                headers={"User-Agent": "Mozilla/5.0 (compatible; Kessel)"},
-                stream=True,
-                allow_redirects=False,
-            ) as response:
-                if response.is_redirect:
-                    target = urljoin(target, response.headers["Location"])
-                    continue
-                response.raise_for_status()
-                content_type = (response.headers.get("Content-Type") or "").lower()
-                if content_type and not (
-                    content_type.startswith("text/") or "html" in content_type
-                ):
-                    raise ValueError(t("error.url_content_type", type=content_type))
-                content = bytearray()
-                for block in response.iter_content(chunk_size=65536):
-                    content += block
-                    if len(content) > max_bytes:
-                        raise ValueError(t("error.url_too_large", limit=max_bytes // 1024 // 1024))
-                return normalize_text(_html_to_text(bytes(content)))
-    except requests.RequestException as exc:
-        raise ValueError(t("error.url_failed", url=url, error=exc)) from exc
-    raise ValueError(t("error.url_redirects", url=url))
-
-
-def is_url(text: str) -> bool:
-    """Return whether a string looks like a web address."""
-    parsed = urlparse(text)
-    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+    return normalize_text(_html_to_text(download_page(url)))
 
 
 def ingest_url(url: str) -> list[DocumentChunk]:

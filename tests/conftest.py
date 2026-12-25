@@ -7,14 +7,18 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from kessel import config
+from kessel import config, desktop, theme, worker
+from kessel.desktop import KesselWindow
 from kessel.embeddings import EmbeddingProfile
 from kessel.i18n import set_language
 from kessel.models import DocumentChunk
 from kessel.store import DocumentStore
+from tests.window import wait
 
 _DIMENSIONS = 256
 
@@ -72,3 +76,32 @@ def store() -> DocumentStore:
 @pytest.fixture
 def embedder() -> FakeEmbedder:
     return FakeEmbedder()
+
+
+@pytest.fixture(scope="session")
+def qt_app() -> QApplication:
+    app = QApplication.instance() or QApplication([])
+    assert isinstance(app, QApplication)
+    app.setStyleSheet(theme.stylesheet(False))
+    return app
+
+
+@pytest.fixture
+def window(
+    qt_app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[KesselWindow]:
+    settings = tmp_path / "window.ini"
+    monkeypatch.setattr(
+        desktop, "QSettings", lambda *_: QSettings(str(settings), QSettings.Format.IniFormat)
+    )
+    monkeypatch.setattr(worker, "EmbeddingClient", FakeEmbedder)
+    monkeypatch.setattr(worker, "check_ollama_health", lambda: ([], None))
+    monkeypatch.setattr(worker, "list_models", lambda: ["gemma4:e4b"])
+    monkeypatch.setattr(QMessageBox, "question", lambda *_, **__: QMessageBox.StandardButton.Yes)
+    window = KesselWindow()
+    window.show()
+    yield window
+    wait(lambda: not window._workers)
+    window.close()
+    window.deleteLater()
+    qt_app.processEvents()

@@ -59,7 +59,6 @@ def _base_light() -> dict[str, str]:
         "success": "#5A7A4A",
         "successTint": "#E6EBDF",
         "error": "#B3402F",
-        "errorHover": _shade("#B3402F", 0.85),
         "errorTint": "#F5E4E0",
         # Sidebar, identical in both themes
         "rail": "#1C1410",
@@ -87,7 +86,6 @@ def _base_dark() -> dict[str, str]:
         "success": "#8FA876",
         "successTint": "#232A1B",
         "error": "#D06048",
-        "errorHover": _shade("#D06048", 1.1),
         "errorTint": "#331C18",
         "rail": "#1C1410",
         "railText": "#F7F0E8",
@@ -187,7 +185,7 @@ def stylesheet(dark: bool) -> str:
 QMainWindow {{ background-color: {c["bg"]}; }}
 QWidget {{ background-color: transparent; color: {c["text"]}; }}
 
-KesselWindow #mainContent {{ background-color: {c["bg"]}; }}
+QWidget#mainContent {{ background-color: {c["bg"]}; }}
 
 /* ---------- Sidebar: dark in both themes ---------- */
 QFrame#sidebarFrame {{
@@ -263,39 +261,26 @@ KesselWindow #headerPageSubtitle {{
 }}
 
 /* ---------- Cards: flat with a hairline ---------- */
-QFrame#card, QFrame#resultCard, QFrame#topicCard {{
+QFrame#card, QFrame#resultCard, QFrame#topicCard, QFrame#libraryCard {{
     background-color: {c["surface"]};
     border: 1px solid {c["hairline"]};
     border-radius: 12px;
 }}
-QFrame#resultCard:hover, QFrame#topicCard:hover {{
+QFrame#resultCard:hover, QFrame#topicCard:hover, QFrame#libraryCard:hover {{
     border: 1px solid {c["accent"]};
 }}
-QFrame#resultCard:focus, QFrame#topicCard:focus {{
+QFrame#resultCard:focus, QFrame#topicCard:focus, QFrame#libraryCard:focus {{
     border: 2px solid {c["accent"]};
 }}
 
 /* ---------- Danger zone ---------- */
-QFrame#dangerCard {{
-    background-color: {c["errorTint"]};
+QPushButton#dangerOutline {{
+    background-color: transparent;
+    color: {c["error"]};
     border: 1px solid {c["error"]};
-    border-radius: 12px;
 }}
-QPushButton#dangerButton {{
-    background-color: {c["error"]};
-    color: {c["onAccent"]};
-    border: 2px solid transparent;
-    border-radius: 10px;
-    padding: 10px 20px;
-    font-weight: 700;
-    font-size: 12px;
-}}
-QPushButton#dangerButton:hover {{
-    background-color: {c["errorHover"]};
-}}
-QPushButton#dangerButton:focus {{
-    border: 2px solid {c["text"]};
-}}
+QPushButton#dangerOutline:hover {{ background-color: {c["errorTint"]}; }}
+QPushButton#dangerOutline:focus {{ border: 2px solid {c["error"]}; }}
 
 /* ---------- Toasts ---------- */
 QFrame#toast {{
@@ -373,6 +358,7 @@ QPushButton#ghost {{
 QPushButton#ghost:hover {{
     color: {c["accent"]};
 }}
+QPushButton#ghost:disabled {{ color: {c["textSubtle"]}; }}
 QPushButton#ghost:focus {{
     color: {c["accent"]};
     border: 2px solid {c["accent"]};
@@ -439,6 +425,35 @@ QComboBox QAbstractItemView {{
     color: {c["text"]};
     selection-background-color: {c["tonal"]};
     selection-color: {c["text"]};
+}}
+
+/* ---------- Reading ---------- */
+QTextEdit#reader, QTextEdit#reader:focus {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["hairline"]};
+    border-radius: 12px;
+    padding: 16px 20px;
+}}
+
+/* ---------- Menus ---------- */
+QMenu {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["hairline"]};
+    border-radius: 8px;
+    padding: 4px;
+}}
+QMenu::item {{
+    background-color: transparent;
+    color: {c["text"]};
+    border-radius: 8px;
+    padding: 8px 20px;
+    font-size: 13px;
+}}
+QMenu::item:selected {{ background-color: {c["tonal"]}; }}
+QMenu::separator {{
+    background-color: {c["hairline"]};
+    height: 1px;
+    margin: 4px 8px;
 }}
 
 /* ---------- Labels ---------- */

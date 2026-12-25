@@ -32,6 +32,13 @@ def slugify(name: str) -> str:
     return re.sub(r"[\W_]+", "-", name.lower()).strip("-")
 
 
+def topic_title(name: str) -> str:
+    """Return a topic name for display. Names chosen by the user stay as they are."""
+    if name != name.lower() or " " in name:
+        return name
+    return " ".join(word[:1].upper() + word[1:] for word in name.split("-"))
+
+
 def unique_name(base: str, taken: Iterable[str]) -> str:
     """Append a counter if the name is already in use."""
     used = set(taken)
@@ -101,8 +108,11 @@ def refine_all_bucket_names(store: DocumentStore | None = None) -> dict[str, str
     """Let the chat model find better topic names; returns old -> new."""
     store = store or DocumentStore()
     names = list(store.bucket_counts())
+    chosen_by_user = store.named_topics()
     renamed: dict[str, str] = {}
     for old_name in names:
+        if old_name in chosen_by_user:
+            continue
         samples = "\n---\n".join(
             chunk.content[:_SAMPLE_CHARS].replace("\n", " ")
             for chunk in store.get_bucket_chunks(old_name, limit=_SAMPLE_CHUNKS)
@@ -119,6 +129,32 @@ def refine_all_bucket_names(store: DocumentStore | None = None) -> dict[str, str
         names[names.index(old_name)] = new_name
         renamed[old_name] = new_name
     return renamed
+
+
+def rename_topic(store: DocumentStore, old_name: str, new_name: str) -> str:
+    """Give a topic the name the user wants; an existing name merges both topics."""
+    new_name = " ".join(new_name.split())
+    if not new_name or new_name in (old_name, topic_title(old_name)):
+        return old_name
+    # Typing the visible name of another topic means that topic.
+    known = {topic_title(name): name for name in store.bucket_counts()}
+    new_name = known.get(new_name, new_name)
+    store.rename_bucket(old_name, new_name)
+    store.set_named_topics(store.named_topics() | {new_name})
+    return new_name
+
+
+def move_source(store: DocumentStore, source: str, topic: str) -> str:
+    """Put a document into an existing topic or a new one."""
+    topic = " ".join(topic.split())
+    if not topic:
+        raise ValueError(t("error.topic_name"))
+    known = {topic_title(name): name for name in store.bucket_counts()}
+    name = known.get(topic, topic)
+    store.move_source(source, name)
+    if name not in known.values():
+        store.set_named_topics(store.named_topics() | {name})
+    return name
 
 
 @dataclass(frozen=True)
