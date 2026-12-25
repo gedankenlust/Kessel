@@ -8,9 +8,9 @@
   <p>Everything runs on your own computer with <a href="https://ollama.com">Ollama</a>.</p>
   <p>
     <a href="https://github.com/gedankenlust/Kessel/actions/workflows/ci.yml"><img src="https://github.com/gedankenlust/Kessel/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.5.0-A64A24.svg" alt="Version 0.5.0"></a>
-    <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%E2%80%933.13-A64A24.svg" alt="Python 3.11 to 3.13"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-A64A24.svg" alt="MIT license"></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.5.0-C43306.svg" alt="Version 0.5.0"></a>
+    <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%E2%80%933.13-C43306.svg" alt="Python 3.11 to 3.13"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-C43306.svg" alt="MIT license"></a>
   </p>
   <img src="assets/readme-main.png" alt="Kessel answers questions from stored notes and lists its sources" width="860">
 </div>
@@ -189,5 +189,5 @@ changes follow the [design system](design-system/DESIGN.md) (in German).
 
 ## License
 
-[MIT](LICENSE). The bundled fonts Archivo and Fraunces are licensed under the SIL Open Font License,
+[MIT](LICENSE). The bundled fonts Geist and Geist Mono are licensed under the SIL Open Font License,
 the icons from [Lucide](https://lucide.dev) under the ISC license.

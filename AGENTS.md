@@ -1,18 +1,18 @@
 # Kessel — AGENTS.md
 
 ## Designsystem (verbindlich)
-Dieses Projekt hat ein verbindliches Designsystem (v2.1, „Editorial Warm": Terracotta
-`#C05A2E`, warmes Creme/Tinte, runde Ecken 8–12 px, Haarlinien statt Schatten, Fraunces für
-Titel, Archivo für alles Funktionale).
+Dieses Projekt hat ein verbindliches Designsystem (v3.0, „Glut": neutrales Graphit, ein
+glühendes Orange als einziger Akzent, Ecken 6–10 px, Haarlinien statt Schatten, Geist für
+alles, Geist Mono für kurze Fakten, keine Versalien).
 Lies vor jeder UI-Arbeit `design-system/DESIGN.md` und verwende ausschließlich die
 Tokens aus `design-system/tokens.json` (implementiert in `src/kessel/theme.py`).
 Keine hartcodierten Farben, Abstände oder Fonts außerhalb dieser Tokens.
-Das alte StyleSeed-System (`STYLESEED.md`, `design-system/kessel/`) ist ersetzt und
-darf nicht wiederhergestellt werden.
+Die alten Systeme (StyleSeed, „Editorial Warm" mit Creme, Terracotta, Fraunces und Archivo)
+sind ersetzt und dürfen nicht wiederhergestellt werden.
 
 ## Projekt
 PySide6-Desktop-App (Qt Widgets, QSS) und CLI, lokale RAG-Wissensapp. Light + Dark folgen
-dem macOS-System. Fonts werden aus `assets/fonts/` gebündelt (Archivo, Fraunces, OFL).
+dem macOS-System. Fonts werden aus `assets/fonts/` gebündelt (Geist, Geist Mono, OFL).
 Inhalte kommen nur über `indexing.Indexer` in den Speicher. Ändert sich, wie Texte eingebettet
 werden, muss `_EMBEDDING_FORMAT` in `embeddings.py` steigen, damit der Index neu aufgebaut wird.
 

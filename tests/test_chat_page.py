@@ -5,8 +5,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QFocusEvent, QGuiApplication
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
@@ -61,7 +61,7 @@ def test_question_is_answered_with_sources(window: KesselWindow, model: SlowMode
     add_note(window, "The deposit is 2400 Euro.")
     _ask(window, "How high is the deposit?")
     page = window.chat_page
-    assert page.send.text() == t("chat.stop").upper()
+    assert page.send.text() == t("chat.stop")
     wait(model.asked.is_set)
     wait(lambda: page.step.text() == t("chat.step_answer"))
     model.resume.set()
@@ -69,7 +69,7 @@ def test_question_is_answered_with_sources(window: KesselWindow, model: SlowMode
     texts = _bubbles(window)
     assert len(texts) == 2
     assert "2400 Euro <b>[1]</b>" in texts[1]
-    assert page.send.text() == t("chat.send").upper()
+    assert page.send.text() == t("chat.send")
     assert not page.send.isEnabled()
 
     copy = next(
@@ -192,3 +192,10 @@ def test_text_cannot_inject_html_or_remote_images() -> None:
     assert "<img" not in rendered
     assert "<strong>b</strong>" in rendered
     assert "<b>[2]</b>" in rendered
+
+
+def test_the_whole_question_field_shows_the_focus(window: KesselWindow) -> None:
+    page = window.chat_page
+    for kind, lit in ((QEvent.Type.FocusIn, True), (QEvent.Type.FocusOut, False)):
+        QApplication.sendEvent(page.input, QFocusEvent(kind))
+        assert page._composer.property("focused") is lit

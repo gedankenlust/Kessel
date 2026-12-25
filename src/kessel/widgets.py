@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from kessel import theme
 from kessel.i18n import t
 from kessel.web import is_url
 
@@ -57,12 +56,13 @@ def svg_icon(name: str, size: int, color: str) -> QSvgWidget:
     return svg
 
 
-def button_icon(name: str, normal: str, active: str, size: int = 20) -> QIcon:
-    """Create an icon that switches color while its control is active."""
+def button_icon(name: str, normal: str, active: str, size: int = 20, checked: str = "") -> QIcon:
+    """Create an icon that switches color while its control is active or checked."""
     icon = QIcon()
     states = (
         (normal, QIcon.Mode.Normal, QIcon.State.Off),
-        (active, QIcon.Mode.Normal, QIcon.State.On),
+        (checked or active, QIcon.Mode.Normal, QIcon.State.On),
+        (checked or active, QIcon.Mode.Active, QIcon.State.On),
         (active, QIcon.Mode.Selected, QIcon.State.Off),
         (active, QIcon.Mode.Active, QIcon.State.Off),
     )
@@ -76,12 +76,6 @@ def button_icon(name: str, normal: str, active: str, size: int = 20) -> QIcon:
         painter.end()
         icon.addPixmap(pixmap, mode, state)
     return icon
-
-
-def set_button_text(button: QPushButton, text: str) -> None:
-    """Label a primary or secondary button: uppercase and tracked (DESIGN.md, section 5)."""
-    button.setText(text.upper())
-    theme.set_tracking(button, theme.TRACK_LABEL)
 
 
 def short_path(path: str) -> str:

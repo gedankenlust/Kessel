@@ -19,6 +19,8 @@ A large update of the desktop app. Nothing needs to be imported again after upgr
 
 ### Changed
 
+- A new look, light and dark: graphite with one glowing orange, set in Geist. On the map, topics
+  glow more the more they hold.
 - The library opens at once even with thousands of documents.
 - Models that always think before they answer have room to do so. Before, some of their steps were
   cut off, and changing context sizes made Ollama load large models again and again.

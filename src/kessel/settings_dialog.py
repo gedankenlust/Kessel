@@ -37,7 +37,7 @@ class SettingsDialog(QDialog):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(t("settings.title"))
-        self.setMinimumWidth(560)
+        self.setMinimumSize(560, 640)
         self._settings = get_settings()
         self.requested = ""  # "backup", "restore" or "clear", for the window to carry out
 

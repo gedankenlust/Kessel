@@ -38,7 +38,7 @@ from kessel.evidence import (
 from kessel.i18n import t
 from kessel.pages.base import Host, Page, button, clear_layout, empty_state, label, spinner
 from kessel.voice import VoiceInput
-from kessel.widgets import button_icon, set_button_text
+from kessel.widgets import button_icon
 from kessel.worker import Worker
 
 _MAX_EVIDENCE_CHIPS = 6
@@ -147,7 +147,7 @@ class ChatPage(Page):
         return self._scroll
 
     def _build_composer(self) -> QWidget:
-        composer = QFrame()
+        self._composer = composer = QFrame()
         composer.setObjectName("composerFrame")
         row = QHBoxLayout(composer)
         row.setContentsMargins(6, 6, 6, 6)
@@ -221,6 +221,11 @@ class ChatPage(Page):
 
     def eventFilter(self, source: QObject, event: QEvent) -> bool:
         """Send with Return, start a new line with Shift+Return, stop with Escape."""
+        if source is self.input and event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
+            # The whole field lights up, not only the text area inside it.
+            self._composer.setProperty("focused", event.type() == QEvent.Type.FocusIn)
+            self._composer.style().unpolish(self._composer)
+            self._composer.style().polish(self._composer)
         if source is self.input and event.type() == QEvent.Type.KeyPress:
             key = event.key()  # type: ignore[attr-defined]
             shift = event.modifiers() & Qt.KeyboardModifier.ShiftModifier  # type: ignore[attr-defined]
@@ -461,7 +466,7 @@ class ChatPage(Page):
             self._token = None
             self._remove_row(self._typing_row)
             self._typing_row = None
-        set_button_text(self.send, t("chat.stop" if busy else "chat.send"))
+        self.send.setText(t("chat.stop" if busy else "chat.send"))
         self._sync_composer()
         self._sync_state()
 

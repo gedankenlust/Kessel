@@ -20,6 +20,23 @@ _MARGIN = 12.0
 _RELAX_STEPS = 400
 
 
+def mix(cold: str, hot: str, heat: float) -> QColor:
+    """Blend two colors; 0 is cold and 1 is hot."""
+    start, end = QColor(cold), QColor(hot)
+    return QColor(
+        round(start.red() + (end.red() - start.red()) * heat),
+        round(start.green() + (end.green() - start.green()) * heat),
+        round(start.blue() + (end.blue() - start.blue()) * heat),
+    )
+
+
+def heat_of(points: list[TopicPoint]) -> list[float]:
+    """Rate how much each topic holds, from 0 for the smallest to 1 for the largest."""
+    counts = [point.count for point in points]
+    low, high = min(counts, default=0), max(counts, default=0)
+    return [math.sqrt((count - low) / (high - low)) if high > low else 0.0 for count in counts]
+
+
 def arrange(points: list[TopicPoint], width: float, height: float) -> list[tuple[QPointF, float]]:
     """Scale the topics to the available area and push overlapping ones apart."""
     if not points:
@@ -72,6 +89,7 @@ class TopicMap(QWidget):
         super().__init__(parent)
         self._points: list[TopicPoint] = []
         self._circles: list[tuple[QPointF, float]] = []
+        self._heat: list[float] = []
         self._active = -1
         self._colors = theme.LIGHT
         self.setMouseTracking(True)
@@ -86,6 +104,7 @@ class TopicMap(QWidget):
     def set_points(self, points: list[TopicPoint]) -> None:
         """Show the given topics."""
         self._points = sorted(points, key=lambda point: -point.count)
+        self._heat = heat_of(self._points)
         self._active = -1
         self.setAccessibleName(", ".join(topic_title(point.name) for point in self._points))
         self._arrange()
@@ -100,7 +119,7 @@ class TopicMap(QWidget):
         self._arrange()
 
     def paintEvent(self, event: Any) -> None:
-        """Draw all topics."""
+        """Draw all topics; the more a topic holds, the more it glows."""
         colors = self._colors
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -108,9 +127,10 @@ class TopicMap(QWidget):
             zip(self._points, self._circles, strict=True)
         ):
             active = index == self._active
-            painter.setBrush(QColor(colors["accentTint" if active else "surface"]))
+            heat = 1.0 if active else self._heat[index]
+            painter.setBrush(mix(colors["surface"], colors["accentTint"], heat))
             painter.setPen(
-                QPen(QColor(colors["accent" if active else "hairline"]), 2 if active else 1)
+                QPen(mix(colors["hairline"], colors["accent"], heat), 2 if active else 1)
             )
             painter.drawEllipse(center, radius, radius)
             self._draw_label(painter, point, center, radius, colors)
@@ -152,7 +172,8 @@ class TopicMap(QWidget):
         for line in lines:
             painter.drawText(box, Qt.AlignmentFlag.AlignCenter, line)
             box.translate(0, metrics.height())
-        font.setWeight(QFont.Weight.Normal)
+        font.setFamily(theme.MONO_FAMILY)
+        font.setWeight(QFont.Weight.Medium)
         painter.setFont(font)
         painter.setPen(QColor(colors["textMuted"]))
         painter.drawText(box, Qt.AlignmentFlag.AlignCenter, str(point.count))

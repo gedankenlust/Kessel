@@ -463,6 +463,17 @@ def test_every_page_survives_a_theme_change(window: KesselWindow) -> None:
         idle(window)
 
 
+def test_title_bar_follows_the_chosen_theme(
+    window: KesselWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    schemes: list[str] = []
+    monkeypatch.setattr(desktop, "_set_window_scheme", schemes.append)
+    for _ in range(3):
+        window._cycle_theme()
+        assert schemes[-1] == window._theme_mode
+    assert sorted(schemes) == ["dark", "light", "system"]
+
+
 def test_sidebar_works_with_mouse_and_screen_reader(window: KesselWindow) -> None:
     window._nav_buttons["library"].click()
     assert window._page == "library"
