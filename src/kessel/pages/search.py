@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from kessel import theme
 from kessel.buckets import topic_title
 from kessel.evidence import display_source_name
 from kessel.i18n import t, tn
@@ -170,6 +169,5 @@ class SearchPage(Page):
         fill.setGeometry(0, 0, round(72 * percent / 100), 4)
         layout.addWidget(track)
         number = label(f"{percent} %", "topicCount")
-        theme.set_tabular_nums(number)
         layout.addWidget(number)
         return widget

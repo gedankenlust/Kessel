@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from kessel.i18n import t
-from kessel.widgets import prefers_reduced_motion, set_button_text
+from kessel.widgets import prefers_reduced_motion
 from kessel.worker import Worker
 
 _BATCH = 40
@@ -133,8 +133,7 @@ def button(
     text: str, on_click: Callable[[], object], name: str = "", icon: QIcon | None = None
 ) -> QPushButton:
     """Create a button; the name selects its style."""
-    widget = QPushButton()
-    set_button_text(widget, text)
+    widget = QPushButton(text)
     if name:
         widget.setObjectName(name)
     if icon is not None:

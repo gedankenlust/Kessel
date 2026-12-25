@@ -161,7 +161,7 @@ class DocumentDialog(QDialog):
 
     def _copy_text(self, text: str) -> None:
         QGuiApplication.clipboard().setText(text)
-        self._copy.setText(t("chat.copied").upper())
+        self._copy.setText(t("chat.copied"))
 
 
 def choose_health_action(parent: QWidget, missing: Sequence[str], error: str | None) -> str:

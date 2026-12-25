@@ -62,6 +62,14 @@ def _system_prefers_dark() -> bool:
     return app.styleHints().colorScheme() == Qt.ColorScheme.Dark
 
 
+def _set_window_scheme(mode: str) -> None:
+    """Give title bars and native dialogs the same scheme as Kessel."""
+    schemes = {"light": Qt.ColorScheme.Light, "dark": Qt.ColorScheme.Dark}
+    app = QApplication.instance()
+    if isinstance(app, QApplication):
+        app.styleHints().setColorScheme(schemes.get(mode, Qt.ColorScheme.Unknown))
+
+
 def _is_dark(mode: str) -> bool:
     """Resolve a theme mode to an effective dark-mode boolean."""
     return _system_prefers_dark() if mode == "system" else mode == "dark"
@@ -238,12 +246,7 @@ class KesselWindow(QMainWindow):
         titles.addWidget(label(t("app.tagline"), "sidebarSubtitle"))
         header.addLayout(titles, 1)
         layout.addLayout(header)
-        layout.addSpacing(16)
-        rule = QFrame()
-        rule.setObjectName("sidebarRule")
-        rule.setFixedHeight(1)
-        layout.addWidget(rule)
-        layout.addSpacing(14)
+        layout.addSpacing(24)
 
         self._nav_buttons: dict[str, QPushButton] = {}
         for number, page in enumerate(_PAGES, start=1):
@@ -274,7 +277,10 @@ class KesselWindow(QMainWindow):
         KesselWindow._set_nav_text(button, text)
         button.setObjectName("navAction")
         button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.setIcon(button_icon(icon, theme.LIGHT["railIcon"], theme.LIGHT["railText"]))
+        rail = theme.LIGHT
+        button.setIcon(
+            button_icon(icon, rail["railIcon"], rail["railText"], checked=rail["railAccent"])
+        )
         button.setIconSize(QSize(18, 18))
         return button
 
@@ -288,6 +294,7 @@ class KesselWindow(QMainWindow):
         position = _THEME_MODES.index(self._theme_mode)
         self._theme_mode = _THEME_MODES[(position + 1) % len(_THEME_MODES)]
         self._settings.setValue("theme_mode", self._theme_mode)
+        _set_window_scheme(self._theme_mode)
         self._apply_theme(_is_dark(self._theme_mode))
 
     def _on_system_theme_changed(self, _scheme: Qt.ColorScheme) -> None:
@@ -325,9 +332,9 @@ class KesselWindow(QMainWindow):
 
         header = QFrame()
         header.setObjectName("headerFrame")
-        header.setFixedHeight(84)
+        header.setFixedHeight(96)
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(28, 12, 28, 12)
+        header_layout.setContentsMargins(28, 20, 28, 12)
         header_layout.setSpacing(12)
         titles = QVBoxLayout()
         titles.setSpacing(0)
@@ -746,6 +753,7 @@ def run_desktop() -> None:
     app.setFont(theme.app_font())
     app.setWindowIcon(QIcon(str(app_icon_path())))
     mode = _saved_theme_mode(QSettings("kessel", "Kessel"))
+    _set_window_scheme(mode)
     app.setStyleSheet(theme.stylesheet(_is_dark(mode)))
     window = KesselWindow()
 
