@@ -19,13 +19,16 @@
 
 - **Answers with sources.** Kessel answers from your content only. A second pass checks every
   answer against the cited sections. If your sources do not contain the answer, Kessel says so and
-  offers general knowledge as a separate, clearly marked step.
+  offers general knowledge as a separate, clearly marked step. A click on a source opens the
+  document at the very section.
 - **Finds by meaning.** Searching for "error on the heating unit" finds the heat pump manual that
   only mentions a fault code. Exact words count as well.
 - **Sorts itself.** New content joins a matching topic or starts a new one. The map shows which
-  topics are related.
+  topics are related. You can rename topics and move documents at any time.
+- **Stays up to date.** Watched folders are kept in step while the app is open.
 - **Reads what you have.** Text, Markdown, source code, PDF, Word, CSV, HTML, images and public web
   pages, one by one or as whole folders. Scanned PDFs work too.
+- **Keeps your chats.** Several conversations side by side, each exportable as Markdown.
 - **Works in a window or a terminal.** The desktop app and the command line share one library.
 - **English and German**, light and dark, with optional voice input.
 
@@ -73,6 +76,8 @@ kessel search "dough" --bucket baking-recipes  # search within a topic
 kessel chat "How long does the dough rest?"    # ask your sources
 kessel buckets                                 # list topics
 kessel refine-buckets                          # let the chat model improve topic names
+kessel backup kessel.zip                       # save the library and all chats
+kessel restore kessel.zip                      # replace everything with a backup
 kessel status                                  # show models, counts and index state
 ```
 
@@ -93,6 +98,20 @@ Change settings in the app or in `~/.kessel/config.toml`. Environment variables 
 | `[chunking] chunk_overlap` | `KESSEL_CHUNK_OVERLAP` | `100` characters |
 | `[search] top_k` | `KESSEL_SEARCH_TOP_K` | `10` results |
 | `[ui] language` | `KESSEL_LANGUAGE` | system language (`en` or `de`) |
+| `[library] watched_folders` | `KESSEL_WATCHED_FOLDERS` | none, for example `["~/Documents/Notes"]` |
+
+### Which chat model?
+
+Larger models answer more thoroughly but take longer. Compare the ones you have installed on
+invented documents; "Invented" should be 0:
+
+```bash
+uv run python scripts/evaluate_models.py qwen3.5:4b gemma4:e4b
+```
+
+The command needs a copy of this repository, see [Contributing](#contributing).
+
+### More
 
 Set `KESSEL_REDUCED_MOTION=1` to turn off animations. After a change of the embedding model,
 Kessel rebuilds its index.
@@ -105,7 +124,7 @@ account. Kessel has no accounts and no telemetry. It uses the network in these c
 - **Ollama:** text goes to the configured address, by default your own computer. Settings shows a
   warning if you enter a remote address.
 - **Web imports:** Kessel loads the page you enter. Private and local addresses are blocked, also
-  after redirects.
+  after redirects, and the address really connected to is checked once more.
 - **Downloads:** missing Ollama models after you agree, and once the speech recognition model from
   Hugging Face when you first use voice input.
 
@@ -118,7 +137,10 @@ the original section.
   On Linux the vision model reads them, which takes much longer. Single characters can be wrong,
   especially in very small print.
 - Images are read by the vision model.
-- Kessel does not watch folders. Import a changed file again to update it.
+- Watched folders are only followed while the app is open. Anything else you import is a copy:
+  read it again from the library after a change.
+- A backup contains the stored texts, topics and chats, but not your original files, and it is not
+  encrypted.
 - The macOS app is not notarized by Apple.
 
 ## Build the macOS app
@@ -140,25 +162,29 @@ Bug reports and pull requests are welcome.
 git clone https://github.com/gedankenlust/Kessel.git
 cd Kessel
 uv sync
+git config core.hooksPath .githooks
 uv run pytest
 uv run ruff check . && uv run ruff format --check . && uv run mypy src
 ```
 
-Tests never contact Ollama and never touch your own library. Interface changes follow the
-[design system](design-system/DESIGN.md) (in German).
+The hooks in `.githooks` stop commits that contain personal data such as home folders, email
+addresses or access keys. Tests never contact Ollama and never touch your own library. Interface
+changes follow the [design system](design-system/DESIGN.md) (in German).
 
 | Module | Purpose |
 |---|---|
-| `ingest.py`, `vision.py`, `audio.py` | Read files, web pages, images and speech |
+| `ingest.py`, `web.py`, `vision.py`, `audio.py` | Read files, web pages, images and speech |
 | `indexing.py`, `embeddings.py`, `buckets.py` | Embed sections and sort them into topics |
 | `store.py`, `search_index.py`, `search.py` | Vector store, keyword index and combined search |
+| `sync.py`, `backup.py`, `chat_history.py` | Watched folders, backups and chats |
 | `rag.py`, `direct_lookup.py`, `evidence.py`, `llm.py` | Verified answers with sources |
-| `desktop.py`, `worker.py`, `topic_map.py`, `settings_dialog.py`, `omnibox.py`, `theme.py` | Desktop app |
+| `desktop.py`, `pages/`, `dialogs.py`, `settings_dialog.py`, `omnibox.py` | Window, pages and dialogs |
+| `worker.py`, `voice.py`, `widgets.py`, `topic_map.py`, `reader.py`, `theme.py` | Background work and building blocks of the app |
 | `cli.py` | Command line |
 
 ## Ideas for later
 
-- Watched folders that stay in sync
+- Searching through past chats
 - A signed and notarized macOS app
 
 ## License

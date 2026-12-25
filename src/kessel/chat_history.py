@@ -5,10 +5,14 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
+from uuid import uuid4
 
 from kessel.config import get_settings
+from kessel.evidence import strip_markers
 
 DEFAULT_DB_NAME = "chat_history.db"
+_COLUMNS = ("session_id", "role", "content", "created_at")
 
 
 def _get_db_path() -> str:
@@ -77,10 +81,50 @@ def clear_history(session_id: str = "default") -> None:
         conn.execute("DELETE FROM messages WHERE session_id = ?", (session_id,))
 
 
-def get_sessions() -> list[str]:
-    """Return all known session IDs."""
+@dataclass(frozen=True)
+class Conversation:
+    """One chat, named after its first question."""
+
+    id: str
+    title: str
+
+
+def new_session_id() -> str:
+    """Return the ID of a new, still empty chat."""
+    return uuid4().hex
+
+
+def get_conversations() -> list[Conversation]:
+    """Return all chats, the most recently used one first."""
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT DISTINCT session_id FROM messages ORDER BY session_id"
+            "SELECT session_id, (SELECT content FROM messages AS first "
+            "WHERE first.session_id = messages.session_id ORDER BY id LIMIT 1) "
+            "FROM messages GROUP BY session_id ORDER BY MAX(id) DESC"
         ).fetchall()
-        return [row[0] for row in rows]
+    return [Conversation(id=row[0], title=" ".join(strip_markers(row[1]).split())) for row in rows]
+
+
+def clear_all() -> None:
+    """Delete every chat."""
+    with _connect() as conn:
+        conn.execute("DELETE FROM messages")
+
+
+def export_all() -> list[dict[str, str]]:
+    """Return the messages of all chats, oldest first."""
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT session_id, role, content, created_at FROM messages ORDER BY id"
+        ).fetchall()
+    return [dict(zip(_COLUMNS, row, strict=True)) for row in rows]
+
+
+def replace_all(messages: list[dict[str, str]]) -> None:
+    """Replace all chats in one step."""
+    with _connect() as conn:
+        conn.execute("DELETE FROM messages")
+        conn.executemany(
+            "INSERT INTO messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)",
+            [tuple(message[column] for column in _COLUMNS) for message in messages],
+        )

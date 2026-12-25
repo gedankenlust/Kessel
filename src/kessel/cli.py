@@ -16,18 +16,20 @@ from rich.progress import Progress
 from rich.table import Table
 
 from kessel import __version__
+from kessel.backup import create_backup, restore_backup
 from kessel.buckets import refine_all_bucket_names
-from kessel.chat_history import clear_history
+from kessel.chat_history import clear_all
 from kessel.config import get_settings
 from kessel.embeddings import EmbeddingClient, EmbeddingError
 from kessel.evidence import display_source_name
 from kessel.i18n import t, tn
 from kessel.indexing import Indexer, IndexOutdatedError, rebuild_index
-from kessel.ingest import ingest_file, ingest_text, ingest_url, is_supported, is_url, iter_files
+from kessel.ingest import ingest_file, ingest_text, ingest_url, is_supported, iter_files
 from kessel.models import DocumentChunk
 from kessel.rag import ChatError, chat_stream
 from kessel.search import search
 from kessel.store import DocumentStore
+from kessel.web import is_url
 
 app = typer.Typer(help="Kessel: a local knowledge pot with RAG.", no_args_is_help=True)
 console = Console()
@@ -62,7 +64,14 @@ def _report_errors() -> Iterator[None]:
     """Show expected problems as one line instead of a traceback."""
     try:
         yield
-    except (EmbeddingError, IndexOutdatedError, ChatError, ValueError, RuntimeError) as exc:
+    except (
+        EmbeddingError,
+        IndexOutdatedError,
+        ChatError,
+        ValueError,
+        RuntimeError,
+        OSError,
+    ) as exc:
         raise _fail(exc) from exc
 
 
@@ -231,6 +240,28 @@ def reindex() -> None:
 
 
 @app.command()
+def backup(
+    path: Annotated[Path, typer.Argument(help="File to write, for example kessel.zip.")],
+) -> None:
+    """Save the whole library and all chats to one file."""
+    with _report_errors():
+        count = create_backup(DocumentStore(), path.expanduser())
+    console.print(f"[green]{t('toast.backup_saved', count=count)}[/green]")
+
+
+@app.command()
+def restore(
+    path: Annotated[Path, typer.Argument(help="Backup to read.")], force: Force = False
+) -> None:
+    """Replace the library and all chats with a backup."""
+    if not force:
+        typer.confirm(t("settings.restore_confirm"), abort=True)
+    with _report_errors():
+        count = restore_backup(DocumentStore(), path.expanduser())
+    console.print(f"[green]{t('toast.backup_restored', count=count)}[/green]")
+
+
+@app.command()
 def status() -> None:
     """Show settings and the state of the library."""
     settings = get_settings()
@@ -269,7 +300,7 @@ def clear_history_cmd(force: Force = False) -> None:
     """Delete the chat history."""
     if not force:
         typer.confirm(t("cli.history_confirm"), abort=True)
-    clear_history()
+    clear_all()
     console.print(f"[green]{t('toast.history_cleared')}[/green]")
 
 

@@ -41,13 +41,17 @@ _MAX_MODEL_PIXELS = 2000
 _MAX_PAGE_TOKENS = 4096
 
 
+class VisionError(RuntimeError):
+    """Raised when the vision model is missing or fails; another try may work."""
+
+
 def _ask_about_image(prompt: str, image: bytes, max_tokens: int | None = None) -> str:
     model = get_settings().vision_model
     message = {"role": "user", "content": prompt, "images": [image]}
     try:
         return ask(model, [message], max_tokens=max_tokens)
     except Exception as exc:
-        raise RuntimeError(t("error.vision", model=model, error=exc)) from exc
+        raise VisionError(t("error.vision", model=model, error=exc)) from exc
 
 
 def extract_text_from_image(path: Path) -> str:

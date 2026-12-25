@@ -6,8 +6,10 @@ Precedence, highest first: ``KESSEL_*`` environment variables, ``config.toml``, 
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -37,6 +39,7 @@ _FILE_KEYS: dict[tuple[str | None, str], str] = {
     ("chunking", "chunk_overlap"): "chunk_overlap",
     ("search", "top_k"): "search_top_k",
     ("ui", "language"): "language",
+    ("library", "watched_folders"): "watched_folders",
 }
 
 _DEFAULT_CONFIG = f"""\
@@ -60,6 +63,9 @@ _DEFAULT_CONFIG = f"""\
 
 [ui]
 # language = "en"
+
+[library]
+# watched_folders = ["~/Documents/Notes"]
 """
 
 
@@ -81,6 +87,9 @@ class Settings(BaseSettings):
     search_top_k: int = 10
 
     language: str = ""
+
+    # Kept in step with the library while the desktop app runs.
+    watched_folders: list[str] = []
 
     def model_post_init(self, __context: Any) -> None:
         """Expand ~ and fall back to the system language."""
@@ -106,16 +115,33 @@ class Settings(BaseSettings):
             self.data_dir.chmod(0o700)
 
 
-def _escape_toml_string(value: str) -> str:
-    """Escape a string for safe inclusion in a TOML double-quoted literal."""
-    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r")
+def _toml_value(value: object) -> str:
+    """Write a setting as TOML. JSON strings and lists of strings are valid TOML, too."""
+    if isinstance(value, int):
+        return str(value)
+    return json.dumps(value if isinstance(value, list) else str(value), ensure_ascii=False)
 
 
 def _write_private(path: Path, content: str) -> None:
+    """Replace a file in one step, so a crash never leaves half of it behind."""
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with contextlib.suppress(OSError):
         path.parent.chmod(0o700)
-    path.write_text(content, encoding="utf-8")
+    # A new temporary file is readable by the current user only.
+    handle, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            file.write(content)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(name, path)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
+
+
+def _is_overridden(field: str) -> bool:
+    return f"KESSEL_{field.upper()}" in os.environ
 
 
 def _read_config_file(path: Path) -> dict[str, Any]:
@@ -146,7 +172,7 @@ def load_settings() -> Settings:
     file_values = {
         field: value
         for field, value in _read_config_file(DEFAULT_CONFIG_PATH).items()
-        if f"KESSEL_{field.upper()}" not in os.environ
+        if not _is_overridden(field)
     }
     try:
         return Settings(**file_values)
@@ -156,25 +182,23 @@ def load_settings() -> Settings:
 
 
 def save_config(settings: Settings) -> None:
-    """Persist the given settings to config.toml."""
-    text = _escape_toml_string
-    _write_private(
-        DEFAULT_CONFIG_PATH,
-        "# Kessel configuration\n"
-        f'data_dir = "{text(str(settings.data_dir))}"\n\n'
-        "[ollama]\n"
-        f'ollama_url = "{text(settings.ollama_url)}"\n'
-        f'embedding_model = "{text(settings.embedding_model)}"\n'
-        f'chat_model = "{text(settings.chat_model)}"\n'
-        f'vision_model = "{text(settings.vision_model)}"\n\n'
-        "[chunking]\n"
-        f"chunk_size = {settings.chunk_size}\n"
-        f"chunk_overlap = {settings.chunk_overlap}\n\n"
-        "[search]\n"
-        f"top_k = {settings.search_top_k}\n\n"
-        "[ui]\n"
-        f'language = "{text(settings.language)}"\n',
-    )
+    """Persist the given settings to config.toml.
+
+    A value that comes from an environment variable applies to this run only. The file keeps
+    what it said before.
+    """
+    stored = _read_config_file(DEFAULT_CONFIG_PATH)
+    lines = ["# Kessel configuration"]
+    current: str | None = None
+    for (section, key), field in _FILE_KEYS.items():
+        if section != current:
+            lines += ["", f"[{section}]"]
+            current = section
+        if not _is_overridden(field):
+            lines.append(f"{key} = {_toml_value(getattr(settings, field))}")
+        elif field in stored:
+            lines.append(f"{key} = {_toml_value(stored[field])}")
+    _write_private(DEFAULT_CONFIG_PATH, "\n".join(lines) + "\n")
 
 
 _settings: Settings | None = None

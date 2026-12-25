@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from kessel.i18n import t
-from kessel.ingest import is_url
+from kessel.web import is_url
 
 
 class OmniboxDialog(QDialog):

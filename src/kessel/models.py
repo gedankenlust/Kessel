@@ -16,6 +16,15 @@ class DocumentChunk(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
+class SourceInfo(BaseModel):
+    """A stored document as listed in the library."""
+
+    source: str
+    chunks: int
+    bucket: str
+    created_at: str = ""
+
+
 class SearchResult(BaseModel):
     """A ranked search hit."""
 

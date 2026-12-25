@@ -7,8 +7,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRectF, Qt, QTimer
-from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRectF, Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from kessel import theme
 from kessel.i18n import t
+from kessel.web import is_url
 
 PACKAGE_DIR = (
     Path(sys._MEIPASS) / "kessel"  # type: ignore[attr-defined]
@@ -81,6 +82,29 @@ def set_button_text(button: QPushButton, text: str) -> None:
     """Label a primary or secondary button: uppercase and tracked (DESIGN.md, section 5)."""
     button.setText(text.upper())
     theme.set_tracking(button, theme.TRACK_LABEL)
+
+
+def short_path(path: str) -> str:
+    """Write a path inside the home folder with a tilde."""
+    absolute, home = Path(path).expanduser(), Path.home()
+    return f"~/{absolute.relative_to(home)}" if absolute.is_relative_to(home) else str(absolute)
+
+
+def source_location(source: str) -> str:
+    """Describe where a source lives, or nothing for notes typed into Kessel."""
+    if is_url(source):
+        return source
+    return short_path(source) if Path(source).is_absolute() else ""
+
+
+def has_original(source: str) -> bool:
+    """Return whether there is a page or a file to open."""
+    return is_url(source) or (Path(source).is_absolute() and Path(source).exists())
+
+
+def open_original(source: str) -> None:
+    """Open the page or the file a document was read from."""
+    QDesktopServices.openUrl(QUrl(source) if is_url(source) else QUrl.fromLocalFile(source))
 
 
 class Toast(QFrame):
